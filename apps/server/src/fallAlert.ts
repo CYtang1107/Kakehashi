@@ -1,7 +1,7 @@
 // Fall alert routes: events from her pendant, and what each person in her circle sees and answers.
 import crypto from 'node:crypto';
 import { Router, type Response } from 'express';
-import { answerCheck, FALL_RESULTS, fallStage, fallView, pressedOk, receiveEvent, recordResult, setFallSettings, FALL_UNANSWERED_MS, PENDANT_EVENTS, type FallResult, type FallViewer, type HomeFall, type PendantEventName } from '@kakehashi/shared';
+import { answerCheck, FALL_ANSWERS, FALL_RESULTS, fallStage, fallView, pressedOk, receiveEvent, recordResult, reviewFall, setFallSettings, FALL_UNANSWERED_MS, PENDANT_EVENTS, type FallAnswer, type FallResult, type FallViewer, type HomeFall, type PendantEventName } from '@kakehashi/shared';
 
 export interface FallDeps {
   all: () => HomeFall[];
@@ -81,6 +81,17 @@ export function fallRouter({ all, save, keys, simulateFor, now = Date.now }: Fal
     if (!pressedOk(f, now())) return fail(res, 409, 'There is no open alert.');
     save();
     res.json(fallView(f, 'her', now()));
+  });
+
+  // Students, on the next visit. The room she names is used on the screen to suggest a fix; it is never sent or kept here.
+  r.post('/api/home/:id/fall-alert/review', (req, res) => {
+    const f = home(req.params.id);
+    if (!f) return fail(res, 404, 'Home not found.');
+    const answer = req.body?.answer as FallAnswer;
+    if (!FALL_ANSWERS.includes(answer)) return fail(res, 400, 'Say what she told you.');
+    if (!reviewFall(f, 'student', String(req.body?.alertId), answer, now())) return fail(res, 409, 'That was already answered.');
+    save();
+    res.json(fallView(f, 'student', now()));
   });
 
   // Demo only: act as the pendant, or move a simulated alert on by 3 minutes, for the example family.

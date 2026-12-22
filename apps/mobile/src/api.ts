@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
-import type { CircleRole, FallResult, FallStage, FallView, FallViewer, PhotoKind, Wallet, CheckResult2, WeatherStatus, JobListing, Outing, PublicStory, ServiceFeedback, ServiceKind, ServiceRequest, ConditionLevel, ConditionPart, HouseFuture, HouseStep, HouseWish, FixKind, FixStatus, SafetyFix, CheckResult, FieldNote, FieldNoteKind, Visit, ActivityStatus, CommunityActivity, ReadinessStep, Room, Student, Call, CallMood, CheckoutResult, Decision, Estimate, HandoverStage, HomeBundle, Home, Item, Letter, WishKind } from '@kakehashi/shared';
+import type { CircleRole, FallAnswer, FallResult, FallStage, FallView, FallViewer, PhotoKind, Wallet, CheckResult2, WeatherStatus, JobListing, Outing, PublicStory, ServiceFeedback, ServiceKind, ServiceRequest, ConditionLevel, ConditionPart, HouseFuture, HouseStep, HouseWish, FixKind, FixStatus, SafetyFix, CheckResult, FieldNote, FieldNoteKind, Visit, ActivityStatus, CommunityActivity, ReadinessStep, Room, Student, Call, CallMood, CheckoutResult, Decision, Estimate, HandoverStage, HomeBundle, Home, Item, Letter, WishKind } from '@kakehashi/shared';
 
 const PORT = 4100;
 
@@ -76,6 +76,7 @@ export const api = {
   fallCheck: (homeId: string, role: FallViewer) => call<FallView>(`/api/home/${homeId}/fall-alert/check`, { method: 'POST', body: { role } }),
   fallResult: (homeId: string, role: FallViewer, result: FallResult) => call<FallView>(`/api/home/${homeId}/fall-alert/result`, { method: 'POST', body: { role, result } }),
   fallOk: (homeId: string) => call<FallView>(`/api/home/${homeId}/fall-alert/ok`, { method: 'POST' }),
+  fallReview: (homeId: string, alertId: string, answer: FallAnswer) => call<FallView>(`/api/home/${homeId}/fall-alert/review`, { method: 'POST', body: { alertId, answer } }),
   fallSimulate: (homeId: string, action: string) => call<{ told: boolean; stage: FallStage | null }>(`/api/home/${homeId}/fall-alert/simulate`, { method: 'POST', body: { action } }),
   wallet: (homeId: string, sid: string) => call<Wallet>(`/api/home/${homeId}/students/${sid}/wallet`),
   setGoal: (homeId: string, sid: string, body: { name?: string; targetJpy?: number; setAsidePct?: number; clear?: boolean }) =>

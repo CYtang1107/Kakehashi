@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { answerCheck, fallView, newFall, pressedOk, receiveEvent, recordResult, setFallSettings, type HomeFall, type PendantEventName } from '@kakehashi/shared';
+import { answerCheck, fallFixes, fallView, isAfterDark, newFall, pressedOk, receiveEvent, recordResult, reviewFall, setFallSettings, type HomeFall, type PendantEventName, type SafetyFix } from '@kakehashi/shared';
 
 const T0 = Date.parse('2026-12-22T01:42:00Z');
 const at = (min: number) => T0 + min * 60_000;
@@ -176,5 +176,72 @@ describe('checking on her', () => {
     send(f, 'possible_fall', 20);
     assert.equal(fallView(f, 'family', at(20)).alert?.okAt, undefined);
     assert.equal(stage(f, 24), 'unanswered');
+  });
+});
+
+describe('the question for the next visit', () => {
+  const closed = (more: { simulated?: boolean } = {}) => {
+    const f = fall();
+    send(f, 'possible_fall', 0, more);
+    answerCheck(f, 'family', at(1));
+    recordResult(f, 'family', 'fine', at(3));
+    return f;
+  };
+  const review = (f: HomeFall, role: 'her' | 'family' | 'student', min = 60 * 24 * 10) => fallView(f, role, at(min)).review;
+
+  it('waits for the students, however long the next visit takes, and shows nobody else', () => {
+    const f = closed();
+    assert.equal(review(f, 'student')?.kind, 'possible_fall');
+    assert.equal(review(f, 'family'), undefined);
+    assert.equal(review(f, 'her'), undefined);
+  });
+  it('comes only after someone has reached her', () => {
+    const f = fall();
+    send(f, 'possible_fall');
+    assert.equal(review(f, 'student', 1), undefined);
+  });
+  it('is not shown when she did not ask the students', () => {
+    const f = fall();
+    setFallSettings(f, { people: { students: false } });
+    send(f, 'possible_fall');
+    answerCheck(f, 'family', at(1));
+    recordResult(f, 'family', 'fine', at(2));
+    assert.equal(review(f, 'student'), undefined);
+  });
+  it('never follows a cancelled alarm', () => {
+    const f = fall();
+    send(f, 'cancelled');
+    assert.equal(review(f, 'student'), undefined);
+  });
+  it('is asked once, whatever she answers', () => {
+    for (const answer of ['talked', 'not-a-fall', 'rather-not'] as const) {
+      const f = closed();
+      const id = review(f, 'student')!.alertId;
+      assert.equal(reviewFall(f, 'family', id, answer, at(5)), false);
+      assert.equal(reviewFall(f, 'student', 'another', answer, at(5)), false);
+      assert.equal(reviewFall(f, 'student', id, answer, at(5)), true);
+      assert.equal(review(f, 'student'), undefined);
+    }
+  });
+});
+
+describe('fixes after a fall', () => {
+  const fix = (roomId: string, kind: SafetyFix['kind'], status: SafetyFix['status']): SafetyFix => ({ id: `${roomId}-${kind}`, roomId, kind, status, amount: 1, x: 0, y: 0 });
+  it('puts work already planned for that room before new ideas', () => {
+    const r = fallFixes([fix('bedroom', 'handrail', 'agreed'), fix('bedroom', 'light', 'done'), fix('kitchen', 'nonslip', 'suggested')], 'bedroom', false);
+    assert.deepEqual(r.waiting.map((f) => f.id), ['bedroom-handrail']);
+    assert.ok(!r.ideas.includes('handrail') && !r.ideas.includes('light'));
+  });
+  it('starts with a night light after dark, and gives at most three ideas', () => {
+    assert.equal(fallFixes([], 'kitchen', false).ideas[0], 'nonslip');
+    assert.equal(fallFixes([], 'kitchen', true).ideas[0], 'light');
+    assert.equal(fallFixes([], 'kitchen', true).ideas.length, 3);
+    assert.equal(new Set(fallFixes([], 'kitchen', true).ideas).size, 3);
+    assert.ok(fallFixes([], 'a-room-we-do-not-know', false).ideas.length > 0);
+  });
+  it('knows evening and early morning in Japan', () => {
+    assert.equal(isAfterDark('2026-12-22T11:00:00Z'), true); // 20:00
+    assert.equal(isAfterDark('2026-12-22T20:30:00Z'), true); // 05:30
+    assert.equal(isAfterDark('2026-12-22T03:00:00Z'), false); // 12:00
   });
 });

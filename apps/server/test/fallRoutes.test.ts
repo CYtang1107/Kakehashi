@@ -86,6 +86,21 @@ describe('what each person can do', () => {
   });
 });
 
+describe('the question for the next visit', () => {
+  it('is answered once, and never keeps where she fell', async () => {
+    await pendant('possible_fall');
+    await post('/api/home/tanaka/fall-alert/check', { role: 'family' });
+    await post('/api/home/tanaka/fall-alert/result', { role: 'family', result: 'fine' });
+    const { alertId } = (await view('student')).review;
+    assert.equal((await post('/api/home/tanaka/fall-alert/review', { alertId, answer: 'elsewhere' })).status, 400);
+    const r = await post('/api/home/tanaka/fall-alert/review', { alertId, answer: 'talked', roomId: 'kitchen' });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.review, undefined);
+    assert.ok(!JSON.stringify(falls).includes('kitchen'));
+    assert.equal((await post('/api/home/tanaka/fall-alert/review', { alertId, answer: 'talked' })).status, 409);
+  });
+});
+
 describe('simulated events', () => {
   it('are labelled, and only for the example family', async () => {
     assert.equal((await post('/api/home/tanaka/fall-alert/simulate', { action: 'possible_fall' })).body.told, true);

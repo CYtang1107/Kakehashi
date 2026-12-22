@@ -4,14 +4,14 @@ import type { FallStage } from '@kakehashi/shared';
 import { AppText, Button, StatusBanner } from './ui';
 import { api } from './api';
 import { HOME_ID } from './data';
-import { useFallRefresh } from './FallAlert';
+import { useFall } from './FallAlert';
 import { useI18n } from './i18n';
 
 // Demo tooling on /developer/agents: acts as the pendant for the example family. Every alert it makes says "Simulated".
 export function FallSimulator() {
   const ja = useI18n().lang === 'ja';
   const c = (en: string, jp: string) => (ja ? jp : en);
-  const refresh = useFallRefresh();
+  const { refresh } = useFall();
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<{ action: string; told: boolean; stage: FallStage | null } | null>(null);
   const [error, setError] = useState('');

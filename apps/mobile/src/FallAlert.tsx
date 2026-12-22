@@ -224,4 +224,5 @@ export function HerFallSettings() {
   </>;
 }
 
-export const useFallRefresh = () => useContext(FallCtx).refresh;
+export const useFall = () => useContext(FallCtx);
+export const useHerName = () => useNames().her;

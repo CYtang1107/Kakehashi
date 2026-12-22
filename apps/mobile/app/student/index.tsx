@@ -17,7 +17,8 @@ import { HouseFutureCard } from '../../src/HouseFuture';
 import { ServicesCard } from '../../src/Services';
 import { OutingCard } from '../../src/Outing';
 import { WeatherCheckCard } from '../../src/Weather';
-import { PendantCard, usePendantLine } from '../../src/FallAlert';
+import { PendantCard, useFall, usePendantLine } from '../../src/FallAlert';
+import { FallFollowUpCard, FallFollowUpNote } from '../../src/FallFollowUp';
 import { spriteFor } from '../../src/pixelArt';
 import { fonts, type } from '../../src/theme';
 import { useResponsiveLayout } from '../../src/design-system/useResponsiveLayout';
@@ -32,6 +33,7 @@ export default function Visit() {
   const [error, setError] = useState(false);
   const [step, setStep] = useState<Step>('before');
   const pendant = usePendantLine();
+  const followUp = Boolean(useFall().view?.review);
   if (!data) return <Screen>{null}</Screen>;
   const { home } = data;
   const current = home.rooms.find((r) => r.status === 'now') ?? home.rooms[0];
@@ -53,6 +55,7 @@ export default function Visit() {
       <VisitSteps step={step} onChange={setStep} />
       {error ? <StatusBanner tone="error" title={t('rSaveError')} /> : null}
       <TaskPanel active={step === 'before'}>
+        <FallFollowUpNote onOpen={() => setStep('with')} />
         <TaskWorkspace tasks={[
           { id: 'weather', label: t('hWeather'), icon: 'cloud', content: <WeatherCheckCard /> },
           { id: 'pendant', label: t('faPendant'), icon: 'bell', description: pendant, content: <PendantCard /> },
@@ -92,7 +95,8 @@ export default function Visit() {
       <Button label={t('tabAdd')} kind="secondary" icon="camera" onPress={() => router.push('/student/add')} />
             <Fold title={t('roomPhotosTitle')} icon="image" summary={t('foldPhotos', { n: current.photos.length })}><RoomCapture roomId={current.id} /></Fold>
           </> },
-          { id: 'safety', label: t('uxSafetyFuture'), icon: 'shield', content: <>
+          { id: 'safety', label: t('uxSafetyFuture'), icon: 'shield', description: followUp ? t('ffTask') : undefined, content: <>
+            <FallFollowUpCard />
             <SaferHomeCard mode="student" roomId={current.id} />
             <Fold title={t('futureTitle')} icon="home"><HouseFutureCard mode="student" /></Fold>
           </> },

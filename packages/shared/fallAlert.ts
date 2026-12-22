@@ -1,7 +1,7 @@
 // ---------- Fall alert (転倒のお知らせ) ----------
 // Her pendant senses a possible fall, or she holds its button for help, and the people she chose are asked to check
 // on her. People decide everything after that: nothing here calls her or 119. An alert aid, not a medical device.
-import type { CheckResult2 } from './index';
+import type { CheckResult2, FixKind, SafetyFix } from './index';
 
 export type PendantEventName = 'possible_fall' | 'sos' | 'cancelled' | 'status';
 export const PENDANT_EVENTS: PendantEventName[] = ['possible_fall', 'sos', 'cancelled', 'status'];
@@ -14,6 +14,10 @@ export const FALL_RESULTS: FallResult[] = ['fine', 'needs-help', 'no-answer', 'w
 // asked: just now. unanswered: 3 minutes and nobody tapped. overdue: someone is checking but has gone quiet.
 // decide: she needs help or did not answer, so a person decides about 119.
 export type FallStage = 'asked' | 'unanswered' | 'checking' | 'overdue' | 'decide' | 'closed';
+
+// What came of asking her about it on the next visit. Where it happened is not kept.
+export type FallAnswer = 'talked' | 'not-a-fall' | 'rather-not';
+export const FALL_ANSWERS: FallAnswer[] = ['talked', 'not-a-fall', 'rather-not'];
 
 const MIN = 60_000;
 export const FALL_RETRY_MS = MIN; // the pendant resends every 10 s until the server answers
@@ -34,6 +38,7 @@ export interface FallAlert {
   result?: { by: CircleRole; at: string; result: FallResult };
   okAt?: string; // she pressed "I'm OK" on her own screen
   closedAt?: string;
+  review?: { at: string; answer: FallAnswer };
 }
 export interface PendantLog { at: string; device: string; event: PendantEventName; told: boolean; simulated: boolean; battery?: number }
 export interface HomeFall {
@@ -51,8 +56,9 @@ export interface FallView {
   people?: Record<CircleRole, boolean>; // hers only
   tellsYou?: boolean; // family and students: would a possible fall reach them now?
   connected: boolean; // has any pendant been heard from? Without one, "on" protects nobody
-  alert: (Omit<FallAlert, 'lastEventAt'> & { stage: FallStage }) | null;
+  alert: (Omit<FallAlert, 'lastEventAt' | 'review'> & { stage: FallStage }) | null;
   pendant?: PendantStatus; // students only
+  review?: { alertId: string; kind: FallAlert['kind']; at: string; afterDark: boolean; simulated: boolean }; // students only: a question for the next visit
 }
 
 export const newFall = (homeId: string, devices: string[]): HomeFall =>
@@ -144,13 +150,48 @@ export function fallView(f: HomeFall, viewer: FallViewer, nowMs: number): FallVi
   const show = latest && (role ? latest.told.includes(role) && (!latest.closedAt || nowMs - Date.parse(latest.closedAt) < FALL_SHOW_CLOSED_MS) : !latest.closedAt);
   let alert: FallView['alert'] = null;
   if (show) {
-    const { lastEventAt: _, ...rest } = latest;
+    const { lastEventAt: _, review: __, ...rest } = latest;
     alert = { ...rest, stage: fallStage(latest, nowMs) };
     if (!role) delete alert.result; // what others said about her is not put on her screen
   }
   const connected = Boolean(f.pendant);
   if (!role) return { on: f.on, people: f.people, connected, alert };
-  return { connected, tellsYou: f.on && f.people[role], alert, ...(viewer === 'student' ? { pendant: pendantStatus(f, nowMs) } : {}) };
+  return { connected, tellsYou: f.on && f.people[role], alert, ...(viewer === 'student' ? { pendant: pendantStatus(f, nowMs), review: toReview(f) } : {}) };
+}
+
+// ---------- After a fall: a safer home ----------
+// On the next visit the students ask her, once, where it happened, and she decides whether anything should change.
+
+const needsReview = (a: FallAlert) => Boolean(a.closedAt && a.result && !a.review && a.told.includes('students'));
+function toReview(f: HomeFall): FallView['review'] {
+  const a = f.alerts.find(needsReview);
+  return a && { alertId: a.id, kind: a.kind, at: a.askedAt, afterDark: isAfterDark(a.askedAt), simulated: a.simulated };
+}
+
+export function reviewFall(f: HomeFall, viewer: FallViewer, alertId: string, answer: FallAnswer, nowMs: number): boolean {
+  const a = f.alerts.find((x) => x.id === alertId);
+  if (viewer !== 'student' || !a || !needsReview(a)) return false;
+  a.review = { at: iso(nowMs), answer };
+  return true;
+}
+
+// Evening to early morning in Japan (UTC+9), when a night light helps most.
+export const isAfterDark = (at: string) => { const h = (new Date(at).getUTCHours() + 9) % 24; return h >= 17 || h < 6; };
+
+const ROOM_IDEAS: Record<string, FixKind[]> = {
+  living: ['handrail', 'step', 'light'],
+  kitchen: ['nonslip', 'handrail', 'light'],
+  washitsu: ['step', 'handrail', 'light'],
+  bedroom: ['handrail', 'light', 'step'],
+  storage: ['light', 'step', 'handrail'],
+};
+
+// Work already in her plan for that room comes first: a handrail she agreed to but nobody fitted matters more than a new idea.
+export function fallFixes(safety: SafetyFix[], roomId: string, afterDark: boolean): { waiting: SafetyFix[]; ideas: FixKind[] } {
+  const here = safety.filter((x) => x.roomId === roomId);
+  const ideas = ROOM_IDEAS[roomId] ?? ['handrail', 'light', 'nonslip'];
+  const ordered = afterDark ? (['light', ...ideas.filter((k) => k !== 'light')] as FixKind[]) : ideas;
+  return { waiting: here.filter((x) => x.status !== 'done'), ideas: ordered.filter((k) => !here.some((x) => x.kind === k)).slice(0, 3) };
 }
 
 function pendantStatus(f: HomeFall, nowMs: number): PendantStatus {

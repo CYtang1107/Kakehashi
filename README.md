@@ -130,6 +130,8 @@ When her pendant senses a possible fall, or she holds its button for help, the p
 3. After 3 minutes with no answer the banner gets stronger and says to phone the student coordinator. If the person checking goes quiet for 10 minutes, the others are asked again.
 4. They record how she is. "Needs help" and "no answer" stay open, with a reminder to decide about 119, until someone is with her.
 
+5. On the next visit, students see one gentle question under **With her → Home Safety and Future**: where did it happen, if she wants to talk about it? The app shows fixes already planned for that room but not done, then up to three ideas (a night light first if it was dark). She decides each one. It is asked once, the place is not saved, and the plan the family sees never mentions the alert.
+
 On **My Home → Fall Alert** she switches it on or off and chooses who is asked. SOS works even when it is off. Students also see the pendant's battery and last contact.
 
 **What it never does:** call or message her, call 119, or keep a location, sound or movement data. It says "possible fall", it can miss one, and it is an alert aid, not a medical device.
