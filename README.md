@@ -10,7 +10,7 @@ TGIC 2026 (Tokyo Global Innovation Challenge) entry. The app ships with an examp
 
 | Role | What they can do |
 | --- | --- |
-| **Michiko** (her own screen) | Large text, few choices. See who is visiting next and who is coming to help, with the door rule against repair scams. Ask for help in two taps. Say how a job went. See **her circle** (a preview) and switch it on or off. |
+| **Michiko** (her own screen) | Large text, few choices. See who is visiting next and who is coming to help, with the door rule against repair scams. Ask for help in two taps. Say how a job went. Choose who is asked to check on her if her pendant senses a possible fall. |
 | **Family** | The visit thread (every visit as a knot on a thread). The **digital 実家**: 3D house, floor plan, memory mode, neighbourhood map. Item stories and recordings. Share a **wish** about an item (never a vote). Safer home plan with costs, the house's future, help bookings, live outings. Plan and payment, visit reports, the monthly letter, call notes. |
 | **Students** | A **Wallet** of earnings and a savings goal. A visit in three steps: **Before** (field notes, consent), **With her** (items, her stories, item photos, room photos, safer home, help, the house's future, activities, outing sharing), **After** (visit report with a fresh-eyes check, monthly letter, calls). **Team** tab: the seven-step evaluation every student passes. |
 | **Helpers** | Checked local workers find jobs on the **job board**, at a price set beforehand, and see what they receive after the 15% fee. |
@@ -121,9 +121,26 @@ The second pillar: a small agent on her own screen that knows only what she choo
 - **Agent collaboration** (`/developer/agents`): a diagram of the seven logical agents for demos. Each step is shown, a permission gate can stop a workflow, and replays never repeat an action. Web builds include it only with `EXPO_PUBLIC_EVERCIRCLE_DEVELOPER=1` (set in `render.yaml`); the fictional persona switch there is not a login.
 
 Family and student screens never read her companion conversation or remembered interests, and the raw conversation is not saved.
-### Her circle (preview)
+### Fall alert (転倒のお知らせ)
 
-A mock-up of a future idea: people she chooses (family, her students, one neighbour) get a gentle "could someone check on her?" message when a morning does not look normal. Her screen shows who is in it and a switch only she controls; the family sees what she chose. Nothing is sensed or sent yet, a person always calls, and it never replaces 119. Camera-free Wi-Fi sensing such as RuView is one possible signal later (see the proposal).
+When her pendant senses a possible fall, or she holds its button for help, the people she chose are asked to check on her. The pendant is an ESP32 design that has not been built yet, so today the events are simulated.
+
+1. The pendant beeps for 30 seconds first. If she presses "I'm OK", nobody is told; the cancel is only logged, and no screen shows it.
+2. Otherwise family and students see a banner at the top of every page while the app is open. The first to tap **I'm Checking** has it, and the others see who.
+3. After 3 minutes with no answer the banner gets stronger and says to phone the student coordinator. If the person checking goes quiet for 10 minutes, the others are asked again.
+4. They record how she is. "Needs help" and "no answer" stay open, with a reminder to decide about 119, until someone is with her.
+
+On **My Home → Fall Alert** she switches it on or off and chooses who is asked. SOS works even when it is off. Students also see the pendant's battery and last contact.
+
+**What it never does:** call or message her, call 119, or keep a location, sound or movement data. It says "possible fall", it can miss one, and it is an alert aid, not a medical device.
+
+**Try it:** open `/developer/agents` → **Fall Alert** and press the buttons. Alerts made there say "Simulated".
+
+**A real pendant** posts to `/api/pendant-events` with its key. Set `PENDANT_KEYS` in `apps/server/.env` (see `.env.example`), and add this line to the sketch before it sends:
+
+```
+http.addHeader("X-Pendant-Key", DEVICE_KEY);
+```
 
 ## No pressure to let go
 
@@ -196,6 +213,7 @@ render.yaml            The public demo on Render
 
 ```
 npm run typecheck -w apps/mobile
+npm test -w apps/server                                # fall alert rules and pendant endpoint
 node apps/mobile/scripts/verify-all.cjs --domain-only   # 50 domain checks, no browser needed
 node apps/mobile/scripts/verify-all.cjs                 # plus 7 browser suites
 ```
@@ -208,7 +226,7 @@ The browser suites need a web export (`EXPO_PUBLIC_API_URL=same-origin EXPO_PUBL
 - EverCircle keeps its data in the browser (or memory on native): not encrypted, not shared between tabs, and the fictional persona switch is not authentication. Its smart-home devices are simulated.
 - Browser checks run on Chrome against an export; not yet tested end to end on a phone, with VoiceOver/TalkBack or with OS text scaling.
 - Not yet tested end to end on a phone.
-- Her circle is a preview only: nothing is sensed or sent.
+- Fall alerts show only while the app is open: there are no push notifications. The neighbour and the coordinator have no login, so someone has to phone them. No real pendant has been connected yet, and the free Render server sleeps and resets, so it must not be used for a real home.
 - Prices, fees and subsidy figures are examples to verify.
 - Demo IDs include the example family's surname; a real build should use random IDs.
 

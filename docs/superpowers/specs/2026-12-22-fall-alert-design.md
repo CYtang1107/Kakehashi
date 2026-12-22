@@ -42,9 +42,10 @@ Stages are worked out from timestamps when the app asks, so there are no timers 
 
 ## Screens
 
-- Family and student: a banner at the top of every page while an alert is open, checked every 10 s.
+- Family and student: a banner pinned under the top bar on every page while an alert is open, checked every 10 s.
 - Family: one line on the home page saying whether they would be told.
 - Student: a "Pendant" task with last contact and battery.
+- Until a pendant has been heard from, every screen says none is connected, so "on" never suggests protection that is not there.
 - Her: "Fall alert" page under My Home, and one calm line on Today during an alert. It replaces the unused `HerCircle.tsx` preview.
 - `/developer/agents`: a "Fall alert" task with the simulate buttons.
 

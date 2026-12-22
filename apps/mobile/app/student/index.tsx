@@ -17,6 +17,7 @@ import { HouseFutureCard } from '../../src/HouseFuture';
 import { ServicesCard } from '../../src/Services';
 import { OutingCard } from '../../src/Outing';
 import { WeatherCheckCard } from '../../src/Weather';
+import { PendantCard, usePendantLine } from '../../src/FallAlert';
 import { spriteFor } from '../../src/pixelArt';
 import { fonts, type } from '../../src/theme';
 import { useResponsiveLayout } from '../../src/design-system/useResponsiveLayout';
@@ -30,6 +31,7 @@ export default function Visit() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [step, setStep] = useState<Step>('before');
+  const pendant = usePendantLine();
   if (!data) return <Screen>{null}</Screen>;
   const { home } = data;
   const current = home.rooms.find((r) => r.status === 'now') ?? home.rooms[0];
@@ -53,6 +55,7 @@ export default function Visit() {
       <TaskPanel active={step === 'before'}>
         <TaskWorkspace tasks={[
           { id: 'weather', label: t('hWeather'), icon: 'cloud', content: <WeatherCheckCard /> },
+          { id: 'pendant', label: t('faPendant'), icon: 'bell', description: pendant, content: <PendantCard /> },
           { id: 'consent', label: t('consentTitle'), icon: 'shield', description: home.consent.recording ? t('consentGiven', { date: formatDate(home.consent.at ?? '', lang) }) : t('consentMissing'), content: <>
       <Card>
         <Text style={type.section}>{t('consentTitle')}</Text>

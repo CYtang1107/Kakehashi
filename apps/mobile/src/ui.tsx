@@ -17,6 +17,7 @@ import { AppBottomBar, GlobalBottomBar } from './design-system/AppBottomBar';
 import { Brand } from './design-system/Brand';
 import { useResponsiveLayout } from './design-system/useResponsiveLayout';
 import { CareLoadingScreen } from './design-system/CareLoadingScreen';
+import { NoticeBar } from './design-system/ScreenNotice';
 export { AppText } from './design-system/AppText';
 export { Button, PrimaryButton, SecondaryButton, TertiaryButton, DestructiveButton, IconButton, IconLabelButton, AccessibleSwitch, AccessibleTextInput } from './design-system/Controls';
 export { Card, UpcomingVisitCard, MemoryCard, FriendRecommendationCard, HomeAssistanceCard, DeviceControlCard, ReminderCard, SafetyCard } from './design-system/Cards';
@@ -90,6 +91,7 @@ export function Screen({ children, back, roleSwitch = true, header, wide, fit, r
     : requiresHome && !data ? <CareLoadingScreen /> : children;
   return <KeyboardAvoidingView style={{ flex: 1, minHeight: 0, minWidth: 0, backgroundColor: palette.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <TopBar back={back} roleSwitch={roleSwitch} />
+    <NoticeBar />
     {fit && isWide && (!requiresHome || (data && !error)) ? <View style={{ flex: 1, minHeight: 0 }}>
       {header ? <NightBand header={header} maxWidth={maxWidth} /> : null}
       <View style={{ flex: 1, minHeight: 0, padding: layout.margin, paddingBottom: bottom + layout.margin,

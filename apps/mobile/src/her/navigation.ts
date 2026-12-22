@@ -13,6 +13,7 @@ const children: Record<string, { parent: Key; label: Key; destination: string | 
   help: { parent: 'hMyHome', label: 'hRequestHelp', destination: 'house' },
   helpers: { parent: 'hMyHome', label: 'hHelpers', destination: 'house' },
   safety: { parent: 'hMyHome', label: 'hSafety', destination: 'house' },
+  'fall-alert': { parent: 'hMyHome', label: 'faTitle', destination: 'house' },
   'house-information': { parent: 'hMyHome', label: 'hHouseInfo', destination: 'house' },
   'digital-house': { parent: 'hMyHome', label: 'hDigital', destination: 'house' },
   'smart-home': { parent: 'hMyHome', label: 'hSmart', destination: 'house' },

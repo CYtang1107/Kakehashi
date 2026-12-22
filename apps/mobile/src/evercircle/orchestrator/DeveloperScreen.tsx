@@ -12,6 +12,7 @@ import { newDemo, matchingStep, blockedDemo, demoScenario } from './demo';
 import { clearTraces, getTraces, subscribe } from './journal';
 import { moduleName, stepDescription } from './copy';
 import type { Module } from './model';
+import { FallSimulator } from '../../FallSimulator';
 
 export default function DeveloperScreen() {
   const { lang } = useI18n(), ja = lang === 'ja';
@@ -109,6 +110,7 @@ export default function DeveloperScreen() {
       {reducedMotion ? <AppText variant="caption">{c('Reduced motion: use Previous and Next to replay at your own pace.', '動きを減らしています。前・次のボタンで確認できます。')}</AppText> : null}
         {current ? <View accessibilityLiveRegion="polite" style={{ gap: 12 }}><AppText variant="bodyBold">{`${cursor + 1} / ${events.length} · ${moduleName(current.from, ja)} → ${moduleName(current.to, ja)}`}</AppText><AppText>{stepDescription(current.kind, ja)}</AppText></View> : null}
       </> },
+      { id: 'fall', label: c('Fall Alert', '転倒のお知らせ'), icon: 'bell', content: <FallSimulator /> },
     ]} />
     <Fold title={c('Options', 'オプション')} icon="sliders">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>

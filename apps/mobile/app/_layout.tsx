@@ -13,6 +13,7 @@ import { DataProvider } from '../src/data';
 import { AccessibilityProvider, useAccessibilityPreferences } from '../src/design-system/preferences';
 import { AuthProvider } from '../src/auth';
 import { CareLoadingScreen } from '../src/design-system/CareLoadingScreen';
+import { FallAlertProvider } from '../src/FallAlert';
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({ ZenKakuGothicNew_400Regular, ZenKakuGothicNew_500Medium, ZenKakuGothicNew_700Bold, ShipporiMincho_600SemiBold, ShipporiMincho_700Bold });
@@ -27,7 +28,7 @@ export default function RootLayout() {
       <AccessibilityProvider>
       {!minimumStartupElapsed || (!loaded && !error) ? <CareLoadingScreen fullScreen /> : <AuthProvider>
       <DataProvider>
-        <AppStack />
+        <FallAlertProvider><AppStack /></FallAlertProvider>
       </DataProvider>
       </AuthProvider>}
       </AccessibilityProvider>

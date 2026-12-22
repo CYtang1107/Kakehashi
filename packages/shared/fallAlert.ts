@@ -50,6 +50,7 @@ export interface FallView {
   on?: boolean; // hers only
   people?: Record<CircleRole, boolean>; // hers only
   tellsYou?: boolean; // family and students: would a possible fall reach them now?
+  connected: boolean; // has any pendant been heard from? Without one, "on" protects nobody
   alert: (Omit<FallAlert, 'lastEventAt'> & { stage: FallStage }) | null;
   pendant?: PendantStatus; // students only
 }
@@ -147,8 +148,9 @@ export function fallView(f: HomeFall, viewer: FallViewer, nowMs: number): FallVi
     alert = { ...rest, stage: fallStage(latest, nowMs) };
     if (!role) delete alert.result; // what others said about her is not put on her screen
   }
-  if (!role) return { on: f.on, people: f.people, alert };
-  return { tellsYou: f.on && f.people[role], alert, ...(viewer === 'student' ? { pendant: pendantStatus(f, nowMs) } : {}) };
+  const connected = Boolean(f.pendant);
+  if (!role) return { on: f.on, people: f.people, connected, alert };
+  return { connected, tellsYou: f.on && f.people[role], alert, ...(viewer === 'student' ? { pendant: pendantStatus(f, nowMs) } : {}) };
 }
 
 function pendantStatus(f: HomeFall, nowMs: number): PendantStatus {

@@ -8,6 +8,7 @@ import { HerPage } from './HerPage';
 import { useData } from '../data';
 import { useI18n, type Key } from '../i18n';
 import { useWeather } from '../Weather';
+import { HerFallLine, HerFallSummary } from '../FallAlert';
 import { fileUrl, api } from '../api';
 import { AppSettings } from '../design-system/AppSettings';
 import { itemPhotos } from '../PhotoCarousel';
@@ -75,6 +76,7 @@ export function HomeScreen() {
       <Button label={t('hSeeDay')} icon="calendar" kind="secondary" onPress={() => router.push('/her/my-day')} />
     </Card>;
   return <HerPage title={data ? t('hHello', { name: pick(lang, data.home.seniorName, data.home.seniorNameJa) }) : t('hToday')} description={date}>
+    <HerFallLine />
     <AppText variant={compact ? 'caption' : 'body'}>{t('hHomeLead')}</AppText>
     {compact ? glance : companion}
     {compact ? companion : glance}
@@ -141,6 +143,8 @@ export function MyHomeScreen() {
       <Button label={t('hRequestHelp')} icon="tool" onPress={() => router.push('/her/help')} />
       <Destination label="hHelpers" href="/her/helpers" icon="users" />
       <Destination label="hSafety" href="/her/safety" icon="shield" />
+      <Destination label="faTitle" href="/her/fall-alert" icon="bell" />
+      <HerFallSummary />
       <StatusBanner title={t('dsSafetyTitle')} message={t('doorRule')} tone="warning" />
     </Card>
     <Card><AppText variant="section">{t('hAboutHome')}</AppText>
