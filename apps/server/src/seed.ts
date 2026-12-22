@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Delivery, Handover, Home, Item, ItemIcon, ItemPhoto, Place, Plan, PublicStory, TrackPoint } from '@kakehashi/shared';
+import { newFall, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
 // Same folder as db.ts's UPLOAD_DIR (not imported, to avoid a circular import).
 const UPLOAD_DIR = path.resolve(__dirname, '..', 'data', 'uploads');
 import { NEARBY } from './nearby';
@@ -14,6 +14,8 @@ export const plans: Plan[] = [
   { id: 'twice', name: 'Twice a month', nameJa: '月2回プラン', priceJpy: 22000, visitsPerMonth: 2,
     description: 'Two visits a month, for company and a safer home. Example price, to be tested in interviews.' },
 ];
+
+export const seedFall = () => newFall(HOME_ID, ['pendant-001']);
 
 export function seedHome(): Home {
   return {

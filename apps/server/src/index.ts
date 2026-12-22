@@ -7,7 +7,7 @@ import express, { type Request, type Response } from 'express';
 import cors from 'cors';
 import { STUDENT_PAY, type PayEntry, type PayKind, type Wallet, JMA_CODES, workerTake, type JobListing, type ServiceRequest, metresBetween, outingIsLive, OUTING_MAX_HOURS, type Home, type Outing, CHOICES, HELP_KINDS, SERVICE_CATALOG, isCleared, fixCost, type ServiceKind, CONDITION_PARTS, FIX_KINDS, HOUSE_STEPS, HOUSE_WISHES, type ConditionPart, type HouseStep, READINESS, WISHES, type ActivityStatus, type ReadinessStep, type Decision, type HandoverStage, type HomeBundle, type Item, type Payment, type PublicStory } from '@kakehashi/shared';
 import { db, findHome, findItem, reset, save, saveUpload, UPLOAD_DIR } from './db';
-import { TRACK, plans, stagePoint } from './seed';
+import { HOME_ID, TRACK, plans, stagePoint } from './seed';
 import { aiEnabled, estimateWithClaude, offlineEstimate } from './estimate';
 import { createCheckout, paymentsMode, readCheckout } from './payments';
 import { checkReport } from './pressure';
@@ -15,6 +15,7 @@ import { mapPage } from './mapPage';
 import { trackPage } from './trackPage';
 import { pixelIcon } from './pixelize';
 import { jstDate, weatherFor } from './weather';
+import { fallRouter, pendantKeys } from './fallAlert';
 
 const PORT = Number(process.env.PORT ?? 4100);
 const app = express();
@@ -453,6 +454,10 @@ app.post('/api/home/:id/weather/demo', async (req, res) => {
   save();
   res.json(await weatherFor(home));
 });
+
+// ---------- Fall alert: her pendant's events, and her circle's answers ----------
+
+app.use(fallRouter({ all: () => db.fall, save, keys: pendantKeys(process.env.PENDANT_KEYS), simulateFor: HOME_ID }));
 
 // ---------- Outing sharing: live location during an outing, with her consent ----------
 

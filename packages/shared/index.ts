@@ -674,3 +674,5 @@ export interface ItemIcon {
   rows: string[];
   fromId: string; // the photo it was made from ('main' = the photo the item was logged with)
 }
+
+export * from './fallAlert';

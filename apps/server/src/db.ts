@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Home, Item, PublicStory } from '@kakehashi/shared';
-import { exampleStories, seedHome, seedItems } from './seed';
+import type { Home, HomeFall, Item, PublicStory } from '@kakehashi/shared';
+import { exampleStories, seedFall, seedHome, seedItems } from './seed';
 
 // A small JSON-file store. Good enough for a pilot with a handful of families.
 export const DATA_DIR = path.resolve(__dirname, '..', 'data');
@@ -12,6 +12,7 @@ interface Db {
   homes: Home[];
   items: Item[];
   examples: PublicStory[]; // invented stories from other towns, so the demo globe is not empty
+  fall: HomeFall[]; // kept apart from homes, which every role can read: this holds the alarms she cancelled
 }
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -24,7 +25,7 @@ for (const f of fs.existsSync(DEMO_DIR) ? fs.readdirSync(DEMO_DIR) : []) {
 }
 
 function fresh(): Db {
-  return { homes: [seedHome()], items: seedItems(), examples: exampleStories() };
+  return { homes: [seedHome()], items: seedItems(), examples: exampleStories(), fall: [seedFall()] };
 }
 
 // Older data files from earlier versions lack newer fields; demo data is simply re-seeded.
@@ -34,6 +35,7 @@ function load(): Db {
   try {
     const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) as Db;
     if (!isCurrent(d)) throw new Error('outdated');
+    d.fall ??= [seedFall()]; // added later than the rest; no need to reset a family's data for it
     return d;
   } catch {
     const db = fresh();
@@ -54,6 +56,7 @@ export function reset() {
   const next = fresh();
   db.homes = next.homes;
   db.items = next.items;
+  db.fall = next.fall;
   save();
 }
 
