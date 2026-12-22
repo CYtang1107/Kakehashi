@@ -72,7 +72,7 @@ export function FallFollowUpCard() {
       <AppText variant="caption">{t('ffWaitingBody')}</AppText>
     </View> : null}
     {ideas.length ? <View style={{ gap: spacing.sm }}>
-      <AppText variant="bodyBold">{t(r.afterDark ? 'ffIdeasDark' : 'ffIdeas')}</AppText>
+      <AppText variant="bodyBold">{t(r.afterDark && ideas[0] === 'light' ? 'ffIdeasDark' : 'ffIdeas')}</AppText>
       <View style={row}>{ideas.map((k) => <Button key={k} label={t(`fix_${k}`)} kind="secondary" selected={kind === k} onPress={() => { setKind(k); setAmount('1'); }} />)}</View>
     </View> : null}
     {room && kind ? <View style={{ gap: spacing.sm }}>

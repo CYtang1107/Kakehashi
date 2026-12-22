@@ -199,10 +199,13 @@ export const FLOORS: Record<string, () => Tile> = {
   lightwood: () => tile(16, 16, (x, y) => (y % 4 === 3 ? '#93633F' : x === (y < 8 ? 9 : 2) ? '#93633F' : noise(x, y) === 0 ? '#BB875A' : '#C8956A')),
   tiles: () => tile(16, 16, (x, y) => (x % 8 === 7 || y % 8 === 7 ? '#B9B1A0' : (Math.floor(x / 8) + Math.floor(y / 8)) % 2 ? '#E9E4D8' : '#D8D1C2')),
   dark: () => tile(16, 16, (x, y) => (y % 4 === 3 ? '#4A2F1E' : noise(x, y) === 0 ? '#6A4630' : '#7A5236')),
+  // Pale blue bathroom tiles, and stair treads seen from above: a lit edge, the tread, then the shadow of the next step.
+  bathtiles: () => tile(16, 16, (x, y) => (x % 4 === 3 || y % 4 === 3 ? '#8FB3BE' : noise(x, y) === 0 ? '#CFE3E8' : '#BCD6DD')),
+  treads: () => tile(16, 16, (x) => (x % 8 === 0 ? '#E3B98C' : x % 8 >= 6 ? '#5E3C26' : '#B07A4F')),
 };
 
 export const ROOM_FLOOR: Record<string, keyof typeof FLOORS> = {
-  living: 'wood', kitchen: 'tiles', washitsu: 'tatami', bedroom: 'lightwood', storage: 'dark',
+  living: 'wood', kitchen: 'tiles', washitsu: 'tatami', bedroom: 'lightwood', storage: 'dark', bath: 'bathtiles', stairs: 'treads',
 };
 
 export const wallTile = () => tile(16, 8, (x, y) => (y <= 1 || y === 7 ? '#6B4A2E' : x === 0 ? '#C9BBA0' : noise(x, y) === 0 ? '#DCCFB4' : '#E8DCC2'));

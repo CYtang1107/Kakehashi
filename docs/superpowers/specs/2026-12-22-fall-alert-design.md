@@ -55,7 +55,9 @@ Stages are worked out from timestamps when the app asks, so there are no timers 
 - The student picks the room she names. The app lists fixes already in the plan for that room but not done, then up to three ideas, with a night light first from 17:00 to 06:00 Japan time.
 - Adding one uses the existing safer home plan, as a suggestion. She decides, as always. The note stays empty, because family who were not told about the alert can read the plan.
 - "We talked about it", "It was not a fall" and "She'd rather not say" all end the question. Only the answer is kept, not the place.
-- Gap: the bath, stairs and outside are not rooms in the plan, so the app points students to the field notes. The bath is a common place to fall, so this should be the next improvement.
+- The bath and stairs are in the plan as places to make safer, not rooms to sort (`status: 'safety'`). They take no items or photos and do not count towards "rooms made safer". Homes saved before this gain them without losing anything.
+- Ideas for the bath never include a night light, because it is a wet room. Ideas for the stairs never include "remove a step".
+- Outside, and anywhere else, still goes to the field notes.
 
 ## Not in this version
 

@@ -161,7 +161,7 @@ export function RoomCapture({ roomId }: { roomId: string }) {
   );
 }
 
-// The family sees each room's real photos under the digital 実家.
+// The family sees each room's real photos under the digital 実家. Not the bath: it is private, and nobody photographs it.
 export function RoomGallery() {
   const { palette: colors } = useAccessibilityPreferences();
   const { data } = useData();
@@ -170,7 +170,7 @@ export function RoomGallery() {
   return (
     <Card>
       <Text style={type.section}>{t('roomsTitle')}</Text>
-      {data.home.rooms.map((r) => (
+      {data.home.rooms.filter((r) => r.status !== 'safety').map((r) => (
         <View key={r.id} style={{ gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.line }}>
           <Text style={type.bodyBold}>{lang === 'ja' ? r.nameJa : r.name}
             <Text style={type.caption}>{r.capturedAt ? `  ·  ${t('capturedOn', { date: formatDate(r.capturedAt, lang) })} · ${t('photosCount', { n: r.photos.length })}` : ''}</Text>

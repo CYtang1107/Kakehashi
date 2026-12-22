@@ -83,7 +83,7 @@ export default function AddItem() {
         <Field label={t('itemName')} value={name} onChangeText={setName} placeholder={t('rItemExample')} />
         <Text style={type.bodyBold}>{t('room')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {data.home.rooms.map((r) => (
+          {data.home.rooms.filter((r) => r.status !== 'safety').map((r) => (
             <Pressable key={r.id} accessibilityRole="radio" accessibilityState={{ checked: r.id === room }} aria-checked={r.id === room} onPress={() => setRoomId(r.id)}
               style={{ minHeight: control.secondary, maxWidth: '100%', justifyContent: 'center',  paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99, borderWidth: 1, borderColor: r.id === room ? colors.ai : colors.line, backgroundColor: r.id === room ? colors.aiTint : colors.sheet }}>
               <Text style={{ fontFamily: fonts.medium, fontSize: 17, color: r.id === room ? colors.ai : colors.ink }}>{lang === 'ja' ? r.nameJa : r.name}</Text>

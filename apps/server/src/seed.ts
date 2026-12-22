@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { newFall, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
+import { freeSpot, newFall, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
 // Same folder as db.ts's UPLOAD_DIR (not imported, to avoid a circular import).
 const UPLOAD_DIR = path.resolve(__dirname, '..', 'data', 'uploads');
 import { NEARBY } from './nearby';
@@ -38,10 +38,12 @@ export function seedHome(): Home {
     consent: { recording: true, at: '2026-07-18' },
     rooms: [
       { id: 'living', name: 'Living room', nameJa: '居間', status: 'sorted', x: 10, y: 10, w: 170, h: 120, photos: [] },
-      { id: 'kitchen', name: 'Kitchen', nameJa: '台所', status: 'sorted', x: 180, y: 10, w: 130, h: 80, photos: [] },
+      { id: 'kitchen', name: 'Kitchen', nameJa: '台所', status: 'sorted', x: 180, y: 10, w: 80, h: 80, photos: [] },
       { id: 'washitsu', name: 'Tatami room', nameJa: '和室', status: 'now', x: 180, y: 90, w: 130, h: 140, photos: [] },
       { id: 'bedroom', name: 'Bedroom', nameJa: '寝室', status: 'later', x: 10, y: 130, w: 110, h: 100, photos: [] },
-      { id: 'storage', name: 'Storage', nameJa: '物置', status: 'later', x: 120, y: 130, w: 60, h: 100, photos: [] },
+      { id: 'storage', name: 'Storage', nameJa: '物置', status: 'later', x: 120, y: 180, w: 60, h: 50, photos: [] },
+      { id: 'bath', name: 'Bath', nameJa: 'お風呂', status: 'safety', x: 260, y: 10, w: 50, h: 80, photos: [] },
+      { id: 'stairs', name: 'Stairs', nameJa: '階段', status: 'safety', x: 120, y: 130, w: 60, h: 50, photos: [] },
     ],
     visits: [
       { id: 'v5', date: '2026-10-24', roomId: 'washitsu', summary: 'Tatami room, part 2', summaryJa: '和室・続き', status: 'planned' },
@@ -68,6 +70,8 @@ export function seedHome(): Home {
       { id: 'f3', roomId: 'kitchen', kind: 'nonslip', amount: 4, status: 'suggested', x: 210, y: 70, note: 'Floor by the sink gets wet.', noteJa: '流し台の前の床が濡れやすい。' },
       { id: 'f4', roomId: 'bedroom', kind: 'light', amount: 2, status: 'agreed', x: 90, y: 160, note: 'Sensor night lights on the way to the toilet.', noteJa: 'トイレまでの通路にセンサー付き足元灯。' },
       { id: 'f5', roomId: 'living', kind: 'door', amount: 1, status: 'not-now', x: 170, y: 40, note: 'Swing door could become a sliding door. She prefers to keep it for now.', noteJa: '開き戸を引き戸に。今はこのままが良いそうです。' },
+      { id: 'f6', roomId: 'bath', kind: 'handrail', amount: 0.8, status: 'suggested', x: 274, y: 78, note: 'Beside the tub; she holds its edge when she gets in.', noteJa: '浴槽の横。入るとき、浴槽の縁につかまっています。' },
+      { id: 'f7', roomId: 'stairs', kind: 'handrail', amount: 3, status: 'suggested', x: 134, y: 156, note: 'There is no rail; she keeps a hand on the wall going down.', noteJa: '手すりがなく、下りるときは壁に手をついています。' },
     ],
     // Her home is a demo point; every other place is real, from OpenStreetMap (see nearby.ts). Her places come first, in letter order.
     places: herPlaces(),
@@ -130,6 +134,24 @@ export function seedHome(): Home {
       { id: 'c3', date: '2026-10-17', by: 'Yui', status: 'planned' },
     ],
   };
+}
+
+// The bath and stairs joined the plan later. A home saved before that gains them, with their example fixes, and keeps
+// everything recorded so far. They took floor from the kitchen and storage, so anything left standing there moves over.
+export function addBathAndStairs(home: Home, items: Item[]) {
+  if (home.id !== HOME_ID || home.rooms.some((r) => r.id === 'bath')) return;
+  const next = seedHome();
+  home.rooms = next.rooms.map((r) => {
+    const saved = home.rooms.find((o) => o.id === r.id);
+    return saved ? { ...saved, x: r.x, y: r.y, w: r.w, h: r.h } : r;
+  });
+  const placed = [...home.safety, ...items.filter((i) => i.homeId === home.id)];
+  for (const p of placed) {
+    const r = home.rooms.find((o) => o.id === p.roomId);
+    if (!r || (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h)) continue;
+    Object.assign(p, freeSpot(r, placed.filter((o) => o !== p && o.roomId === r.id)));
+  }
+  home.safety.push(...next.safety.filter((f) => f.roomId === 'bath' || f.roomId === 'stairs'));
 }
 
 const at = (d: string) => `${d}T10:00:00+09:00`;

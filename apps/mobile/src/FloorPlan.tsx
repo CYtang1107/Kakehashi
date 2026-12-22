@@ -21,6 +21,7 @@ export function FloorPlan({ rooms, items, selected, onSelect, fixes = [], fill }
   const roomColor = getRoomColors(colors);
   const { lang } = useI18n();
   const tatami = rooms.find((r) => r.id === 'washitsu');
+  const stairs = rooms.find((r) => r.id === 'stairs');
   return (
     <Svg viewBox="0 0 320 240" width="100%" height={fill ? '100%' : undefined} style={fill ? { flex: 1 } : { aspectRatio: 320 / 240 }} accessibilityLabel="Floor plan of the home">
       {rooms.map((r) => (
@@ -28,6 +29,9 @@ export function FloorPlan({ rooms, items, selected, onSelect, fixes = [], fill }
       ))}
       {tatami ? [1, 2].map((i) => (
         <Line key={i} x1={tatami.x + (tatami.w / 3) * i} y1={tatami.y + 18} x2={tatami.x + (tatami.w / 3) * i} y2={tatami.y + tatami.h - 2} stroke={colors.line} strokeWidth={1} />
+      )) : null}
+      {stairs ? [1, 2, 3, 4, 5].map((i) => (
+        <Line key={i} x1={stairs.x + (stairs.w / 6) * i} y1={stairs.y + 20} x2={stairs.x + (stairs.w / 6) * i} y2={stairs.y + stairs.h - 1} stroke={colors.line} strokeWidth={1} />
       )) : null}
       {rooms.map((r) => (
         <SvgText key={`l-${r.id}`} x={r.x + 7} y={r.y + 14} fontSize={10} fill={colors.inkSoft}>{lang === 'ja' ? r.nameJa : r.name}</SvgText>

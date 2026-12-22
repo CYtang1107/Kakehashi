@@ -163,7 +163,7 @@ export const getDecisionColors = (palette: Palette): Record<Decision, { fg: stri
 export const decisionColor = getDecisionColors(colors);
 
 export const getRoomColors = (palette: Palette): Record<RoomStatus, string> => ({
-  sorted: palette.mossTint, now: palette.aiTint, later: palette.sheet,
+  sorted: palette.mossTint, now: palette.aiTint, later: palette.sheet, safety: palette.separator,
 });
 export const roomColor = getRoomColors(colors);
 

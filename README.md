@@ -69,7 +69,7 @@ To try the hosted build locally: `EXPO_PUBLIC_API_URL=same-origin npm run build:
 
 ### Safer home plan (安心リフォーム)
 
-Students note small fixes with her (handrail, removing a step, non-slip floor, sliding door, night light) with a length, count or area. She decides each one. The family sees a costed plan and an estimate of the care-insurance home-modification subsidy (介護保険の住宅改修: usually up to ¥200,000 of eligible work, often 90% covered, after care-level certification and approval). Prices in `packages/shared` are examples for QS members to replace with real local quotes.
+Students note small fixes with her (handrail, removing a step, non-slip floor, sliding door, night light) in any room, the bath or the stairs, with a length, count or area. She decides each one. The family sees a costed plan and an estimate of the care-insurance home-modification subsidy (介護保険の住宅改修: usually up to ¥200,000 of eligible work, often 90% covered, after care-level certification and approval). Prices in `packages/shared` are examples for QS members to replace with real local quotes.
 
 ### The house's future (家のこれから)
 
@@ -215,7 +215,7 @@ render.yaml            The public demo on Render
 
 ```
 npm run typecheck -w apps/mobile
-npm test -w apps/server                                # fall alert rules and pendant endpoint
+npm test -w apps/server                                # fall alert, pendant endpoint and safer home plan
 node apps/mobile/scripts/verify-all.cjs --domain-only   # 50 domain checks, no browser needed
 node apps/mobile/scripts/verify-all.cjs                 # plus 7 browser suites
 ```

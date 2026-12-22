@@ -184,13 +184,15 @@ const ROOM_IDEAS: Record<string, FixKind[]> = {
   washitsu: ['step', 'handrail', 'light'],
   bedroom: ['handrail', 'light', 'step'],
   storage: ['light', 'step', 'handrail'],
+  bath: ['handrail', 'nonslip', 'step', 'door'], // no floor light: it is a wet room
+  stairs: ['handrail', 'light', 'nonslip'],
 };
 
 // Work already in her plan for that room comes first: a handrail she agreed to but nobody fitted matters more than a new idea.
 export function fallFixes(safety: SafetyFix[], roomId: string, afterDark: boolean): { waiting: SafetyFix[]; ideas: FixKind[] } {
   const here = safety.filter((x) => x.roomId === roomId);
   const ideas = ROOM_IDEAS[roomId] ?? ['handrail', 'light', 'nonslip'];
-  const ordered = afterDark ? (['light', ...ideas.filter((k) => k !== 'light')] as FixKind[]) : ideas;
+  const ordered = afterDark && ideas.includes('light') ? (['light', ...ideas.filter((k) => k !== 'light')] as FixKind[]) : ideas;
   return { waiting: here.filter((x) => x.status !== 'done'), ideas: ordered.filter((k) => !here.some((x) => x.kind === k)).slice(0, 3) };
 }
 
