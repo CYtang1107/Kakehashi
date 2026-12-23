@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { freeSpot, newFall, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type ItemSize, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
+import { freeSpot, insideRoom, newFall, slotPlace, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type ItemSize, type Piece, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
 // Same folder as db.ts's UPLOAD_DIR (not imported, to avoid a circular import).
 const UPLOAD_DIR = path.resolve(__dirname, '..', 'data', 'uploads');
 import { NEARBY } from './nearby';
@@ -16,6 +16,26 @@ export const plans: Plan[] = [
 ];
 
 export const seedFall = () => newFall(HOME_ID, ['pendant-001']);
+
+// Example furniture. Each piece stands against a back wall of its room, so it hides as little as possible.
+export const seedFurniture = (): Piece[] => [
+  { id: 'living-shelf', roomId: 'living', kind: 'shelf', x: 44, y: 20 },
+  { id: 'living-tv', roomId: 'living', kind: 'tvstand', x: 124, y: 21 },
+  { id: 'living-chest', roomId: 'living', kind: 'chest', x: 21, y: 86, turn: 1 },
+  { id: 'living-table', roomId: 'living', kind: 'table', x: 106, y: 86 },
+  { id: 'living-plant', roomId: 'living', kind: 'plant', x: 168, y: 21 },
+  { id: 'kitchen-counter', roomId: 'kitchen', kind: 'counter', x: 210, y: 22 },
+  { id: 'kitchen-fridge', roomId: 'kitchen', kind: 'fridge', x: 248, y: 22 },
+  { id: 'kitchen-table', roomId: 'kitchen', kind: 'diner', x: 230, y: 60 },
+  { id: 'washitsu-chest', roomId: 'washitsu', kind: 'chest', x: 206, y: 101 },
+  { id: 'washitsu-wardrobe', roomId: 'washitsu', kind: 'wardrobe', x: 279, y: 103 },
+  { id: 'bedroom-bed', roomId: 'bedroom', kind: 'bed', x: 49, y: 153 },
+  { id: 'bedroom-nightstand', roomId: 'bedroom', kind: 'nightstand', x: 106, y: 141 },
+  { id: 'bedroom-chest', roomId: 'bedroom', kind: 'chest', x: 21, y: 204, turn: 1 },
+  { id: 'storage-rack', roomId: 'storage', kind: 'rack', x: 150, y: 190 },
+  { id: 'storage-boxes', roomId: 'storage', kind: 'boxes', x: 135, y: 211 },
+  { id: 'bath-tub', roomId: 'bath', kind: 'tub', x: 275, y: 41, turn: 1 },
+];
 
 export function seedHome(): Home {
   return {
@@ -45,6 +65,7 @@ export function seedHome(): Home {
       { id: 'bath', name: 'Bath', nameJa: 'お風呂', status: 'safety', x: 260, y: 10, w: 50, h: 80, photos: [] },
       { id: 'stairs', name: 'Stairs', nameJa: '階段', status: 'safety', x: 120, y: 130, w: 60, h: 50, photos: [] },
     ],
+    furniture: seedFurniture(),
     visits: [
       { id: 'v5', date: '2026-10-24', roomId: 'washitsu', summary: 'Tatami room, part 2', summaryJa: '和室・続き', status: 'planned' },
       { id: 'v4', date: '2026-10-10', roomId: 'washitsu', summary: 'Most of the hour was stories about Osaka. She chose to keep the kimono and, when she was ready, to pass on the desk and sewing machine.', summaryJa: 'ほとんどの時間、大阪の思い出話を聞きました。着物は手元に残すことに。文机とミシンは、ご本人の気持ちが固まってから次の方へ譲ると決めました。', status: 'done', checked: 'offline' },
@@ -154,6 +175,32 @@ export function addBathAndStairs(home: Home, items: Item[]) {
   home.safety.push(...next.safety.filter((f) => f.roomId === 'bath' || f.roomId === 'stairs'));
 }
 
+// Where the example items are kept: her husband's camera on the shelf, his sunglasses in the drawer by the door…
+const SEED_KEPT: Record<string, { piece: string; slot: number }> = {
+  camera: { piece: 'living-shelf', slot: 0 }, sunglasses: { piece: 'living-chest', slot: 0 }, tv: { piece: 'living-tv', slot: 0 },
+  cooker: { piece: 'kitchen-counter', slot: 0 }, sewing: { piece: 'washitsu-chest', slot: 3 }, kimono: { piece: 'washitsu-wardrobe', slot: 0 },
+};
+function putAway(item: Item, pieces: Piece[]): Item {
+  const kept = SEED_KEPT[item.id], piece = pieces.find((p) => p.id === kept?.piece);
+  if (!piece || piece.roomId !== item.roomId) return item;
+  const { x, y } = slotPlace(piece, kept.slot);
+  return Object.assign(item, { kept: { ...kept }, x, y });
+}
+
+// Furniture joined the house later. A home saved before that gains the example pieces: the example items go to
+// their places, and anything a person put on the floor stays there, moved aside if a piece now covers it.
+export function addFurniture(home: Home, items: Item[]) {
+  if (home.id !== HOME_ID || home.furniture) return;
+  home.furniture = seedFurniture();
+  const desk = items.find((i) => i.id === 'desk' && i.x === 282 && i.y === 200); // nobody has moved it: it now stands clear of the room's name
+  if (desk) Object.assign(desk, { x: 256, y: 176 });
+  for (const item of items.filter((i) => i.homeId === home.id && !i.kept)) {
+    putAway(item, home.furniture);
+    const room = home.rooms.find((r) => r.id === item.roomId);
+    if (!item.kept && room) Object.assign(item, insideRoom(room, item.x, item.y, home.furniture));
+  }
+}
+
 const at = (d: string) => `${d}T10:00:00+09:00`;
 
 // Demo points for item journeys: her home, a partner repair shop, a licensed recycler, and new owners' areas.
@@ -187,7 +234,7 @@ export function seedItems(): Item[] {
       { id: 'cm3', from: '', message: 'My father wrote to us the same way from Nagoya. Thank you for sharing this.', at: '2026-10-11T12:40:00Z', status: 'shown' },
     ], homeId: HOME_ID, roomId: 'washitsu', name: 'Writing desk', nameJa: '文机', year: '1968', glyph: '机', decision: 'pass',
       story: 'This is where I wrote letters to my husband when he worked in Osaka. Every Sunday night, one letter.', storyJa: '夫が大阪で働いていた頃、この机で手紙を書きました。毎週日曜の夜に一通ずつ。',
-      x: 282, y: 200,
+      x: 256, y: 176,
       journey: [
         { at: at('2026-10-10'), stage: 'home', by: 'Michiko Tanaka' },
         { at: at('2026-10-10'), stage: 'sorted', by: 'Yui and Arif', note: 'Michiko chose to pass it on' },
@@ -226,7 +273,7 @@ export function seedItems(): Item[] {
 
 // Each journey step gets its place; the desk is on its way to its new owner with Arif (simulated for the demo).
 // Demo photos are the team's own pictures, committed in apps/server/demo and copied into uploads at start-up.
-// Each comes with a pixel icon made from it (scripts/make-demo-asset.ts). Never a stranger's or a seller's photo.
+// Each comes with a cartoon picture made from it (scripts/make-demo-cartoons.ts). Never a stranger's or a seller's photo.
 const DEMO_PHOTOS: Record<string, { file: string; kind: ItemPhoto['kind']; caption: string; captionJa: string }[]> = {
   sunglasses: [
     { file: 'demo-sunglasses-photo.webp', kind: 'photo', caption: 'His sunglasses today, from the drawer by the door', captionJa: '今のサングラス（玄関横の引き出しから）' },
@@ -263,6 +310,7 @@ const SIZES: Record<string, ItemSize> = { desk: 'large', kimono: 'large', camera
 export const seedSize = (itemId: string): ItemSize => SIZES[itemId] ?? 'medium';
 
 function withTracks(items: Item[]): Item[] {
+  const pieces = seedFurniture();
   return items.map((it) => {
     const owner = it.id === 'cooker' ? TRACK.ownerIkarashi : TRACK.ownerNishi;
     const journey = it.journey.map((j) => ({ ...j, pt: stagePoint(j.stage, owner) }));
@@ -270,7 +318,7 @@ function withTracks(items: Item[]): Item[] {
       ? { by: 'Arif', from: TRACK.home, to: TRACK.ownerNishi, startedAt: at('2026-10-10'), minutes: 35, simulated: true } : undefined;
     const photos = demoPhotos(it.id);
     const icon = DEMO_PHOTOS[it.id] ? demoIcon(it.id) : undefined;
-    return { ...it, size: seedSize(it.id), journey, ...(delivery ? { delivery } : {}), ...(photos.length ? { photos } : {}), ...(icon ? { icon } : {}) };
+    return { ...putAway(it, pieces), size: seedSize(it.id), journey, ...(delivery ? { delivery } : {}), ...(photos.length ? { photos } : {}), ...(icon ? { icon } : {}) };
   });
 }
 

@@ -5,12 +5,14 @@ import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import express from 'express';
 import sharp from 'sharp';
-import { hasLeft, insideRoom, type Home, type Item, type Room } from '@kakehashi/shared';
+import { PIECES, areaOf, fitsSlot, freeSlots, freeSpot, hasLeft, insideRoom, slotPlace, type Home, type Item, type Room } from '@kakehashi/shared';
 import { applyTouchUps, cleanFrame, cleanTouchUps, cutOut } from '../src/cartoon';
+import { HOME_ID, addFurniture, seedFurniture, seedHome, seedItems } from '../src/seed';
 import { UNDO_MS, forgetRemoved, itemRouter, upgradeIcons, type ItemStore, type RemovedItem } from '../src/items';
 
 const room = (id: string, x: number, status: Room['status'] = 'now'): Room => ({ id, name: id, nameJa: id, status, x, y: 10, w: 100, h: 100, photos: [] });
-const home = { id: 'h', seniorName: 'Example Person', rooms: [room('living', 10), room('kitchen', 110), room('bath', 210, 'safety')] } as unknown as Home;
+const home = { id: 'h', seniorName: 'Example Person', rooms: [room('living', 10), room('kitchen', 110), room('bath', 210, 'safety')],
+  furniture: [{ id: 'shelf', roomId: 'living', kind: 'shelf', x: 60, y: 20 }, { id: 'chest', roomId: 'kitchen', kind: 'chest', x: 121, y: 60, turn: 1 }] } as unknown as Home;
 const thing = (id: string, more: Partial<Item> = {}): Item => ({ id, homeId: 'h', roomId: 'living', name: id, glyph: 'X', decision: 'open', x: 40, y: 40, journey: [{ at: '2026-10-01', stage: 'home', by: 'x' }], thanks: [], ...more });
 
 let items: Item[] = [], removed: RemovedItem[] = [], files = new Map<string, Buffer>(), clock = Date.parse('2026-12-23T00:00:00Z'), n = 0, base = '';
@@ -161,6 +163,87 @@ describe('fixing a mistake', () => {
     assert.equal((await call('POST', `/api/items/${it0.id}/restore`)).status, 404);
     assert.deepEqual([...files.keys()], ['/files/demo-x.webp']);
     assert.equal(forgetRemoved(store), 0);
+  });
+});
+
+describe('keeping an item in a piece of furniture', () => {
+  const add = (more: object) => call('POST', '/api/items', { homeId: 'h', roomId: 'living', name: 'Tea tin', size: 'small', ...more });
+  it('puts it in the chosen place, which is then taken', async () => {
+    const a = await add({ kept: { piece: 'shelf', slot: 1 } });
+    assert.equal(a.status, 201);
+    assert.deepEqual([a.body.kept, a.body.x, a.body.y], [{ piece: 'shelf', slot: 1 }, 60, 25]);
+    assert.equal((await add({ kept: { piece: 'shelf', slot: 1 } })).status, 409);
+    assert.equal((await add({ kept: { piece: 'shelf', slot: 2 } })).status, 201);
+  });
+  it('refuses a place that is too small, in another room, or not there', async () => {
+    for (const bad of [{ size: 'medium', kept: { piece: 'shelf', slot: 0 } }, { kept: { piece: 'chest', slot: 0 } }, { kept: { piece: 'shelf', slot: 99 } }, { kept: { piece: 'sofa', slot: 0 } }, { kept: 'shelf' }]) assert.equal((await add(bad)).status, 409, JSON.stringify(bad));
+    assert.equal(items.length, 3);
+  });
+  it('moves between furniture and the floor', async () => {
+    const up = (await call('POST', '/api/items/desk/details', { size: 'small', roomId: 'kitchen', kept: { piece: 'chest', slot: 0 } })).body as Item;
+    assert.deepEqual([up.roomId, up.kept], ['kitchen', { piece: 'chest', slot: 0 }]);
+    assert.equal((await call('POST', '/api/items/desk/details', { size: 'small', kept: { piece: 'chest', slot: 0 } })).status, 200, 'its own place is not taken');
+    const down = (await call('POST', '/api/items/desk/details', { x: 170, y: 80 })).body as Item;
+    assert.deepEqual([down.kept, down.x, down.y], [undefined, 170, 80]);
+  });
+  it('goes to the floor when it is made too big for its place', async () => {
+    await call('POST', '/api/items/desk/details', { size: 'small', kept: { piece: 'shelf', slot: 0 } });
+    assert.ok((await call('POST', '/api/items/desk/details', { name: 'Desk' })).body.kept);
+    const big = (await call('POST', '/api/items/desk/details', { size: 'large' })).body as Item;
+    assert.equal(big.kept, undefined);
+    assert.deepEqual(insideRoom(home.rooms[0], big.x, big.y, home.furniture), { x: big.x, y: big.y });
+  });
+  it('comes back to the floor when its place was given away', async () => {
+    const a = (await add({ kept: { piece: 'shelf', slot: 0 } })).body as Item;
+    await call('DELETE', `/api/items/${a.id}`);
+    await add({ kept: { piece: 'shelf', slot: 0 } });
+    assert.equal((await call('POST', `/api/items/${a.id}/restore`)).body.kept, undefined);
+  });
+  it('never stands on the floor inside a piece', () => {
+    const [living] = home.rooms, [a] = home.furniture!.map(areaOf);
+    for (let x = 0; x <= 120; x += 4) for (let y = 0; y <= 120; y += 4) {
+      const p = insideRoom(living, x, y, home.furniture);
+      assert.ok(p.x <= a.x || p.x >= a.x + a.w || p.y <= a.y || p.y >= a.y + a.h, `${x},${y}`);
+    }
+    const p = freeSpot(living, [], home.furniture);
+    assert.deepEqual(insideRoom(living, p.x, p.y, home.furniture), p);
+  });
+});
+
+describe('the example furniture', () => {
+  const h = seedHome(), list = seedItems();
+  it('stands inside its rooms and not in each other', () => {
+    const all = h.furniture!.map((p) => ({ p, a: areaOf(p), r: h.rooms.find((r) => r.id === p.roomId)! }));
+    for (const { p, a, r } of all) assert.ok(a.x >= r.x + 2 && a.y >= r.y + 2 && a.x + a.w <= r.x + r.w - 2 && a.y + a.h <= r.y + r.h - 2, p.id);
+    for (const m of all) for (const n of all) if (m !== n) assert.ok(m.a.x >= n.a.x + n.a.w || n.a.x >= m.a.x + m.a.w || m.a.y >= n.a.y + n.a.h || n.a.y >= m.a.y + m.a.h, `${m.p.id} and ${n.p.id}`);
+  });
+  it('holds each example item in its own place, big enough for it', () => {
+    const kept = list.filter((i) => i.kept);
+    assert.equal(kept.length, 6);
+    assert.equal(new Set(kept.map((i) => `${i.kept!.piece} ${i.kept!.slot}`)).size, 6);
+    for (const i of kept) {
+      const piece = h.furniture!.find((p) => p.id === i.kept!.piece)!;
+      assert.ok(piece.roomId === i.roomId && fitsSlot(PIECES[piece.kind].slots[i.kept!.slot], i.size!), i.id);
+      const { x, y } = slotPlace(piece, i.kept!.slot);
+      assert.deepEqual([i.x, i.y], [x, y]);
+    }
+  });
+  it('has somewhere for a small and a medium item in every room but the bath and stairs', () => {
+    for (const r of h.rooms.filter((x) => x.status !== 'safety')) for (const size of ['small', 'medium'] as const)
+      assert.ok(h.furniture!.some((p) => p.roomId === r.id && freeSlots(p, size, list).length), `${r.id} ${size}`);
+  });
+  it('joins a home saved before it, once, and leaves what a person placed on the floor', () => {
+    const old = { ...seedHome(), furniture: undefined } as Home;
+    const mine = [...seedItems().map(({ kept, ...i }) => ({ ...i, x: 60, y: 60 }) as Item), thing('mine', { homeId: HOME_ID, roomId: 'living', x: 106, y: 86 }), thing('clear', { homeId: HOME_ID, roomId: 'living', x: 60, y: 118 })];
+    addFurniture(old, mine);
+    assert.deepEqual(old.furniture, seedFurniture());
+    assert.equal(mine.filter((i) => i.kept).length, 6);
+    const [a, b] = mine.slice(-2), table = areaOf(old.furniture!.find((p) => p.id === 'living-table')!);
+    assert.ok(!a.kept && (a.y < table.y || a.y > table.y + table.h || a.x < table.x || a.x > table.x + table.w), 'moved out from under the table');
+    assert.deepEqual([b.x, b.y], [60, 118]);
+    old.furniture = [];
+    addFurniture(old, mine);
+    assert.deepEqual(old.furniture, [], 'a home that has furniture is left alone');
   });
 });
 

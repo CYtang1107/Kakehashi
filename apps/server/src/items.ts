@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import express, { type Response } from 'express';
 import sharp from 'sharp';
-import { ITEM_SIZES, freeSpot, hasLeft, insideRoom, type Home, type Item, type ItemPhoto, type ItemSize, type Room } from '@kakehashi/shared';
+import { ITEM_SIZES, freeSlots, freeSpot, hasLeft, insideRoom, keptIn, slotPlace, slotTaken, fitsSlot, type Home, type Item, type ItemPhoto, type ItemSize, type KeptAt, type Room } from '@kakehashi/shared';
 import { applyTouchUps, cleanFrame, cleanTouchUps, cutOut, drawCartoon, type Cartoon, type Mask } from './cartoon';
 
 // Adding items to the house and keeping them right: the photo scan, where each item stands, changes, and
@@ -97,8 +97,17 @@ export function itemRouter(store: ItemStore) {
   const roomIn = (home: Home, roomId: unknown): Room | undefined => home.rooms.find((x) => x.id === roomId && x.status !== 'safety');
   const size = (v: unknown): ItemSize | undefined => (ITEM_SIZES.includes(v as ItemSize) ? (v as ItemSize) : undefined);
   const spot = (home: Home, room: Room, x: unknown, y: unknown, self?: string) => (Number.isFinite(x) && Number.isFinite(y)
-    ? insideRoom(room, x as number, y as number)
-    : freeSpot(room, store.items().filter((i) => i.homeId === home.id && i.roomId === room.id && i.id !== self)));
+    ? insideRoom(room, x as number, y as number, home.furniture)
+    : freeSpot(room, store.items().filter((i) => i.homeId === home.id && i.roomId === room.id && i.id !== self), home.furniture));
+  // A place on or in a piece of furniture: in this room, big enough, and free.
+  const place = (home: Home, room: Room, kept: unknown, fit: ItemSize, self?: string): { kept: KeptAt; x: number; y: number } | undefined => {
+    const { piece: pieceId, slot } = (kept ?? {}) as Partial<KeptAt>;
+    const piece = home.furniture?.find((p) => p.id === pieceId && p.roomId === room.id);
+    if (!piece || !freeSlots(piece, fit, store.items().filter((i) => i.homeId === home.id), self).includes(slot as number)) return undefined;
+    const { x, y } = slotPlace(piece, slot!);
+    return { kept: { piece: piece.id, slot: slot! }, x, y };
+  };
+  const NO_PLACE = 'That place is taken, or too small for this item.';
 
   // The scan: a cartoon picture of what is inside the frame. Nothing is saved here.
   r.post('/api/cartoon', async (req, res) => {
@@ -118,20 +127,22 @@ export function itemRouter(store: ItemStore) {
   });
 
   r.post('/api/items', async (req, res) => {
-    const { homeId, roomId, name, nameJa, photo, estimate, photoOk, frame, touches, x, y } = req.body ?? {};
+    const { homeId, roomId, name, nameJa, photo, estimate, photoOk, frame, touches, x, y, kept } = req.body ?? {};
     const home = store.home(homeId);
     if (!home) return fail(res, 404, 'Home not found.');
     const room = roomIn(home, roomId);
     if (!room) return fail(res, 400, 'Choose a room for this item.');
     if (typeof name !== 'string' || !name.trim()) return fail(res, 400, 'Give the item a name.');
     if (photo?.base64 && photoOk !== true) return fail(res, 403, CONSENT);
+    const fit = size(req.body.size) ?? 'medium', spotted = kept ? place(home, room, kept, fit) : spot(home, room, x, y);
+    if (!spotted) return fail(res, 409, NO_PLACE);
     let picture = '';
     if (photo?.base64) try { picture = await cleanPhoto(photo.base64); } catch { return fail(res, 422, 'Could not read that picture.'); }
     const itemId = id('item');
     const item: Item = {
       id: itemId, homeId, roomId, name: name.trim().slice(0, 80), nameJa: typeof nameJa === 'string' ? nameJa.trim().slice(0, 80) || undefined : undefined,
-      glyph: name.trim().slice(0, 1).toUpperCase(), decision: 'open', estimate, size: size(req.body.size) ?? 'medium',
-      ...spot(home, room, x, y),
+      glyph: name.trim().slice(0, 1).toUpperCase(), decision: 'open', estimate, size: fit,
+      ...spotted,
       journey: [{ at: iso(), stage: 'home', by: home.seniorName, note: 'Logged on a visit' }],
       thanks: [],
     };
@@ -149,16 +160,20 @@ export function itemRouter(store: ItemStore) {
   r.post('/api/items/:id/details', (req, res) => {
     const item = find(req.params.id), home = item && store.home(item.homeId);
     if (!item || !home) return fail(res, 404, 'Item not found.');
-    const { name, nameJa, roomId, x, y } = req.body ?? {};
+    const { name, nameJa, roomId, x, y, kept } = req.body ?? {};
     if (name !== undefined && (typeof name !== 'string' || !name.trim())) return fail(res, 400, 'Give the item a name.');
-    const moving = roomId !== undefined || x !== undefined || y !== undefined;
+    const moving = roomId !== undefined || x !== undefined || y !== undefined || kept !== undefined;
     if (moving && hasLeft(item)) return fail(res, 409, 'This item has left the house, so its old place stays as it was.');
     const room = roomIn(home, roomId ?? item.roomId);
     if (moving && !room) return fail(res, 400, 'Choose a room for this item.');
+    const fit = size(req.body.size) ?? item.size ?? 'medium', spotNow = keptIn(home.furniture, item);
+    const to = kept ? place(home, room!, kept, fit, item.id) : moving ? spot(home, room!, x, y, item.id)
+      : spotNow && !fitsSlot(spotNow.slot, fit) && !hasLeft(item) ? spot(home, room!, undefined, undefined, item.id) : undefined; // too big for its place now: onto the floor
+    if (kept && !to) return fail(res, 409, NO_PLACE);
     if (name !== undefined) { item.name = name.trim().slice(0, 80); item.glyph = item.name.slice(0, 1).toUpperCase(); }
     if (typeof nameJa === 'string') item.nameJa = nameJa.trim().slice(0, 80) || undefined;
     item.size = size(req.body.size) ?? item.size;
-    if (moving) { Object.assign(item, spot(home, room!, x, y, item.id)); item.roomId = room!.id; }
+    if (to) { delete item.kept; Object.assign(item, to, { roomId: room!.id }); }
     store.save();
     res.json(item);
   });
@@ -178,7 +193,11 @@ export function itemRouter(store: ItemStore) {
     forgetRemoved(store);
     const list = store.removed(), k = list.findIndex((x) => x.item.id === req.params.id);
     if (k < 0) return fail(res, 404, 'This item can no longer be brought back.');
-    const [{ item, index }] = list.splice(k, 1);
+    const [{ item, index }] = list.splice(k, 1), home = store.home(item.homeId), room = home && roomIn(home, item.roomId);
+    if (item.kept && home && room && slotTaken(store.items(), item.kept.piece, item.kept.slot)) { // something else is there now
+      delete item.kept;
+      Object.assign(item, spot(home, room, undefined, undefined));
+    }
     store.items().splice(Math.min(index, store.items().length), 0, item);
     store.save();
     res.json(item);

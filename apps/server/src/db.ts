@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Home, HomeFall, Item, PublicStory } from '@kakehashi/shared';
 import type { RemovedItem } from './items';
-import { addBathAndStairs, demoIcon, exampleStories, seedFall, seedHome, seedItems, seedSize } from './seed';
+import { addBathAndStairs, addFurniture, demoIcon, exampleStories, seedFall, seedHome, seedItems, seedSize } from './seed';
 
 // A small JSON-file store. Good enough for a pilot with a handful of families.
 export const DATA_DIR = path.resolve(__dirname, '..', 'data');
@@ -45,7 +45,7 @@ function load(): Db {
       // Pixel icons became cartoon pictures. The demo items have theirs ready; the server remakes the others.
       if (i.icon && !i.icon.url && i.icon.fromId === `ph-${i.id}-0`) i.icon = demoIcon(i.id) ?? i.icon;
     }
-    for (const h of d.homes) addBathAndStairs(h, d.items);
+    for (const h of d.homes) { addBathAndStairs(h, d.items); addFurniture(h, d.items); }
     return d;
   } catch {
     const db = fresh();

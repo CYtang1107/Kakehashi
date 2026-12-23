@@ -75,10 +75,39 @@ export function loadPicture(uri: string): Promise<THREE.Texture> {
   return next;
 }
 
-// An item that has left: a pale shape with a soft line round it, where it used to stand.
-export function ghostSprite(material: THREE.SpriteMaterial) {
+// A round badge drawn pixel by pixel: a white disc with a coloured ring, and a plus for a place that is still free.
+const badges = new Map<string, THREE.DataTexture>();
+export function badge(color: string, plus = false): THREE.DataTexture {
+  const key = `${color} ${plus}`, old = badges.get(key);
+  if (old) return old;
+  const N = 96, data = new Uint8Array(N * N * 4), ring = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const soft = (v: number) => Math.min(1, Math.max(0, v + 0.5));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = x + 0.5 - N / 2, dy = y + 0.5 - N / 2, r = Math.hypot(dx, dy), edge = N / 2 - 2;
+    const cross = plus && Math.min(Math.max(Math.abs(dx) / 4.5, Math.abs(dy) / 20), Math.max(Math.abs(dy) / 4.5, Math.abs(dx) / 20)) < 1 ? 1 : 0;
+    const ink = Math.max(soft(r - (edge - (plus ? 8 : 6))), cross);
+    data.set([...ring.map((c) => Math.round(255 + (c - 255) * ink)), Math.round(255 * soft(edge - r) * (ink || plus ? 1 : 0.86))], (y * N + x) * 4);
+  }
+  const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  badges.set(key, tex);
+  return tex;
+}
+
+// How an item's picture is drawn. In or on furniture it comes a little nearer, so the back of a shelf or the top of
+// a chest never cuts into it, while a board or a drawer front in front of it still does.
+// One that has left is a pale shape with a soft line round it, where it used to be kept.
+export function itemMaterial({ gone, kept }: { gone?: boolean; kept?: boolean }): THREE.SpriteMaterial {
+  const material = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.02 });
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
+    if (kept) shader.vertexShader = shader.vertexShader.replace('gl_Position = projectionMatrix * mvPosition;', `gl_Position = projectionMatrix * mvPosition;
+      vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + 0.17, 1.0);
+      gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
+    if (gone) shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
       float inkAt(vec2 uv) { return uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 ? 0.0 : texture2D(map, uv).a; }
       void main() {`).replace('#include <map_fragment>', `
       float shape = inkAt(vMapUv), inside = shape;
@@ -88,5 +117,6 @@ export function ghostSprite(material: THREE.SpriteMaterial) {
       vec3 faint = mix(vec3(0.62, 0.48, 0.37), vec3(1.0, 0.97, 0.91), light);
       diffuseColor = vec4(mix(faint, vec3(0.36, 0.22, 0.13), edge), shape * mix(0.52, 0.78, edge));`);
   };
-  material.customProgramCacheKey = () => 'ghost';
+  material.customProgramCacheKey = () => `item ${gone ? 'gone' : ''} ${kept ? 'kept' : ''}`;
+  return material;
 }

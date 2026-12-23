@@ -238,7 +238,7 @@ app.post('/api/home/:id/safety', (req, res) => {
   home.safety.push({
     id: id('fix'), roomId: room.id, kind, amount: Math.round(qty * 10) / 10, status: 'suggested',
     note: note ? String(note).slice(0, 300) : undefined,
-    ...freeSpot(room, [...home.safety, ...db.items.filter((i) => i.homeId === home.id)].filter((p) => p.roomId === room.id)),
+    ...freeSpot(room, [...home.safety, ...db.items.filter((i) => i.homeId === home.id)].filter((p) => p.roomId === room.id), home.furniture),
   });
   save();
   res.status(201).json(home.safety);

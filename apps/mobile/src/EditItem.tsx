@@ -16,7 +16,7 @@ export function EditItem({ item, home, items }: { item: Item; home: Home; items:
   const { replaceItem, removeItem, showToast } = useData();
   const { t, lang } = useI18n();
   const [name, setName] = useState(item.name), [nameJa, setNameJa] = useState(item.nameJa ?? '');
-  const [spot, setSpot] = useState<Spot>({ roomId: item.roomId, x: item.x, y: item.y, size: item.size ?? 'medium' });
+  const [spot, setSpot] = useState<Spot>({ roomId: item.roomId, x: item.x, y: item.y, size: item.size ?? 'medium', kept: item.kept });
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(false);
   const gone = hasLeft(item), label = pick(lang, item.name, item.nameJa);
   const kept = Boolean(item.delivery) || item.journey.some((j) => j.stage !== 'home' && j.stage !== 'sorted');
@@ -26,7 +26,7 @@ export function EditItem({ item, home, items }: { item: Item; home: Home; items:
     try { await fn(); } catch { setError(true); } finally { setBusy(false); }
   };
   const save = () => run(async () => {
-    replaceItem(await api.itemDetails(item.id, { name: name.trim(), ...(item.nameJa ? { nameJa: nameJa.trim() } : {}), size: spot.size, ...(gone ? {} : { roomId: spot.roomId, x: spot.x, y: spot.y }) }));
+    replaceItem(await api.itemDetails(item.id, { name: name.trim(), ...(item.nameJa ? { nameJa: nameJa.trim() } : {}), size: spot.size, ...(gone ? {} : { roomId: spot.roomId, ...(spot.kept ? { kept: spot.kept } : { x: spot.x, y: spot.y }) }) }));
     showToast(t('saved'));
   });
   const remove = () => run(async () => {

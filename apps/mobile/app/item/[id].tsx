@@ -7,7 +7,7 @@ import { useStoryDraft } from '../../src/useStoryDraft';
 import { Pressable, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { CHOICES, WISHES, pick, type Decision, type HandoverStage, type Item, type WishKind } from '@kakehashi/shared';
+import { CHOICES, WISHES, hasLeft, pick, type Decision, type HandoverStage, type Item, type WishKind } from '@kakehashi/shared';
 import { StatusBanner, Button, Card, Columns, ConfirmationDialog, DecisionChip, Field, Fold, Screen, formatDate } from '../../src/ui';
 import { StoryPlayer, StoryRecorder } from '../../src/Audio';
 import { ItemPicture } from '../../src/ItemPicture';
@@ -19,6 +19,7 @@ import { ScanItem } from '../../src/ScanItem';
 import { TrackMap, isTrackable } from '../../src/TrackMap';
 import { useData } from '../../src/data';
 import { useI18n, type Key } from '../../src/i18n';
+import { useKept } from '../../src/kept';
 import { api, fileUrl } from '../../src/api';
 import { getDecisionColors, fonts, type } from '../../src/theme';
 
@@ -34,6 +35,7 @@ function LegacyItemScreen() {
   const student = as === 'student';
   const { data, replaceItem, showToast } = useData();
   const { t, lang } = useI18n();
+  const { where } = useKept();
   const item = data?.items.find((i) => i.id === id);
   const { draft, setValue, markSaved, dirty } = useStoryDraft(item, lang);
   const [decision, setDecision] = useState<Decision | null>(null);
@@ -65,7 +67,7 @@ function LegacyItemScreen() {
   const nextStage: HandoverStage = item.decision === 'recycle' ? (item.journey.some((j) => j.stage === 'collected') ? 'recycler' : 'collected') : item.journey.some((j) => j.stage === 'repair') ? 'delivered' : 'repair';
 
   const header = {
-    eyebrow: `${room ? (lang === 'ja' ? room.nameJa : room.name) : ''}${item.year ? `, ${item.year}` : ''}`,
+    eyebrow: [room ? pick(lang, room.name, room.nameJa) : '', hasLeft(item) ? '' : where(data.home, item), item.year ?? ''].filter(Boolean).join(' · '),
     title: name,
     leading: (
       <View style={{ width: 76, height: 76, borderRadius: 16, backgroundColor: colors.sheet, alignItems: 'center', justifyContent: 'center' }}>

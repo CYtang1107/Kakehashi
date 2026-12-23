@@ -14,6 +14,7 @@ import { PlaceItem, firstSpot, type Spot } from '../../src/PlaceItem';
 import { ScanItem, type Scan } from '../../src/ScanItem';
 import { useData } from '../../src/data';
 import { useI18n } from '../../src/i18n';
+import { useKept } from '../../src/kept';
 import { api } from '../../src/api';
 import { type, yen } from '../../src/theme';
 
@@ -36,6 +37,7 @@ export default function AddItem() {
   const { data, replaceItem } = useData();
   const { t, lang } = useI18n();
   const { compact } = useResponsiveLayout();
+  const { where } = useKept();
   const [step, setStep] = useState<Step>('photo');
   const [okay, setOkay] = useState(false);
   const [photo, setPhoto] = useState<Photo | null>(null);
@@ -84,8 +86,8 @@ export default function AddItem() {
     const item = data.items.find((i) => i.id === added.id) ?? added, room = data.home.rooms.find((r) => r.id === item.roomId);
     const label = say(lang, item.name, item.nameJa), told = Boolean(item.story || item.audioUrl);
     return (
-      <Screen key="done" header={{ title: t('adHome', { name: label }), sub: room ? t('adHomeLead', { room: say(lang, room.name, room.nameJa) }) : undefined }}>
-        <Home3D rooms={data.home.rooms} items={data.items} dropId={item.id} ratio={compact ? 1 : 1.7} />
+      <Screen key="done" header={{ title: t('adHome', { name: label }), sub: room ? t('adHomeLead', { room: say(lang, room.name, room.nameJa), place: where(data.home, item) }) : undefined }}>
+        <Home3D rooms={data.home.rooms} furniture={data.home.furniture} items={data.items} dropId={item.id} ratio={compact ? 1 : 1.7} />
         {told ? <StatusBanner tone="success" title={t('adStoryKept')} message={item.story} /> : (
           <Card>
             <Text style={type.section}>{t('adStoryAsk')}</Text>

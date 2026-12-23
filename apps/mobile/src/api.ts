@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
-import type { ItemFrame, ItemSize, TouchUp, CircleRole, FallAnswer, FallResult, FallStage, FallView, FallViewer, PhotoKind, Wallet, CheckResult2, WeatherStatus, JobListing, Outing, PublicStory, ServiceFeedback, ServiceKind, ServiceRequest, ConditionLevel, ConditionPart, HouseFuture, HouseStep, HouseWish, FixKind, FixStatus, SafetyFix, CheckResult, FieldNote, FieldNoteKind, Visit, ActivityStatus, CommunityActivity, ReadinessStep, Room, Student, Call, CallMood, CheckoutResult, Decision, Estimate, HandoverStage, HomeBundle, Home, Item, Letter, WishKind } from '@kakehashi/shared';
+import type { ItemFrame, ItemSize, KeptAt, TouchUp, CircleRole, FallAnswer, FallResult, FallStage, FallView, FallViewer, PhotoKind, Wallet, CheckResult2, WeatherStatus, JobListing, Outing, PublicStory, ServiceFeedback, ServiceKind, ServiceRequest, ConditionLevel, ConditionPart, HouseFuture, HouseStep, HouseWish, FixKind, FixStatus, SafetyFix, CheckResult, FieldNote, FieldNoteKind, Visit, ActivityStatus, CommunityActivity, ReadinessStep, Room, Student, Call, CallMood, CheckoutResult, Decision, Estimate, HandoverStage, HomeBundle, Home, Item, Letter, WishKind } from '@kakehashi/shared';
 
 const PORT = 4100;
 
@@ -41,9 +41,9 @@ export const api = {
   update: (itemId: string, body: { decision?: Decision; story?: string }) => call<Item>(`/api/items/${itemId}`, { method: 'PATCH', body }),
   // The scan: a cartoon picture of what is inside the frame. The server saves nothing.
   cartoon: (body: ({ photo: { base64: string; mime: string } } | { itemId: string; photoId: string }) & { frame: ItemFrame; touches?: TouchUp[] }) => call<CartoonResult>('/api/cartoon', { method: 'POST', body }),
-  addItem: (body: { homeId: string; roomId: string; x?: number; y?: number; size?: ItemSize; name: string; photo?: { base64: string; mime: string }; photoOk?: boolean; frame?: ItemFrame; touches?: TouchUp[]; estimate?: Estimate }) =>
+  addItem: (body: { homeId: string; roomId: string; x?: number; y?: number; kept?: KeptAt; size?: ItemSize; name: string; photo?: { base64: string; mime: string }; photoOk?: boolean; frame?: ItemFrame; touches?: TouchUp[]; estimate?: Estimate }) =>
     call<Item>('/api/items', { method: 'POST', body }),
-  itemDetails: (itemId: string, body: { name?: string; nameJa?: string; roomId?: string; x?: number; y?: number; size?: ItemSize }) => call<Item>(`/api/items/${itemId}/details`, { method: 'POST', body }),
+  itemDetails: (itemId: string, body: { name?: string; nameJa?: string; roomId?: string; x?: number; y?: number; kept?: KeptAt; size?: ItemSize }) => call<Item>(`/api/items/${itemId}/details`, { method: 'POST', body }),
   removeItem: (itemId: string) => call<{ id: string }>(`/api/items/${itemId}`, { method: 'DELETE' }),
   restoreItem: (itemId: string) => call<Item>(`/api/items/${itemId}/restore`, { method: 'POST' }),
   audio: (itemId: string, base64: string, mime: string) => call<Item>(`/api/items/${itemId}/audio`, { method: 'POST', body: { base64, mime } }),

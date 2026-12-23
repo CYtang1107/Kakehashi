@@ -8,6 +8,7 @@ import { Button, Card, DecisionChip, Fold, Screen, TaskWorkspace, TaskPanel, Sta
 import { hasLeft } from '@kakehashi/shared';
 import { useData } from '../../src/data';
 import { useI18n } from '../../src/i18n';
+import { useKept } from '../../src/kept';
 import { api } from '../../src/api';
 import { CallsCard, LetterCard } from '../../src/Touchpoints';
 import { ActivitiesCard, RoomCapture, StudentsCard } from '../../src/Community';
@@ -29,6 +30,7 @@ export default function Visit() {
   const { palette: colors } = useAccessibilityPreferences();
   const { data, refresh } = useData();
   const { t, lang } = useI18n();
+  const { where } = useKept();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [step, setStep] = useState<Step>('before');
@@ -87,6 +89,7 @@ export default function Visit() {
           <ItemPicture item={it} faded={hasLeft(it)} />
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={type.bodyBold}>{lang === 'ja' && it.nameJa ? it.nameJa : it.name}</Text>
+            {hasLeft(it) ? null : <Text style={type.caption}>{where(home, it)}</Text>}
             <DecisionChip decision={it.decision} />
           </View>
           <Feather name="chevron-right" size={18} color={colors.inkSoft} />
