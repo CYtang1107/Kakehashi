@@ -19,6 +19,7 @@
     "@kakehashi/shared": "*",
     "@react-three/fiber": "^9.8.1",
     "expo": "^57.0.26",
+    "expo-asset": "~57.0.19",
     "expo-audio": "~57.0.5",
     "expo-constants": "~57.0.20",
     "expo-file-system": "~57.0.7",

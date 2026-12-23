@@ -5,7 +5,7 @@ import { Image, Pressable, ScrollView, View, type LayoutChangeEvent, type Native
 import * as ImagePicker from 'expo-image-picker';
 import { Feather } from '@expo/vector-icons';
 import { pick, type Item, type ItemPhoto, type PhotoKind } from '@kakehashi/shared';
-import { Button, Card, Field } from './ui';
+import { Button, Card, Field, ReadConfirm } from './ui';
 import { useData } from './data';
 import { useI18n, type Key } from './i18n';
 import { api, fileUrl } from './api';
@@ -21,7 +21,7 @@ export function itemPhotos(item: Pick<Item, 'photos' | 'photoUrl'>): ItemPhoto[]
 }
 
 // Swipe through an item's pictures, like a post. Illustrations always carry a label saying they are not real photos.
-export function PhotoCarousel({ item, dark, onMakePixel }: { item: Pick<Item, 'name' | 'photos' | 'photoUrl' | 'icon'>; dark?: boolean; onMakePixel?: (photoId: string) => void }) {
+export function PhotoCarousel({ item, dark, onMakePicture }: { item: Pick<Item, 'name' | 'photos' | 'photoUrl' | 'icon'>; dark?: boolean; onMakePicture?: (photoId: string) => void }) {
   const { palette: colors } = useAccessibilityPreferences();
   const { compact } = useResponsiveLayout();
   const { t, lang } = useI18n();
@@ -78,10 +78,10 @@ export function PhotoCarousel({ item, dark, onMakePixel }: { item: Pick<Item, 'n
       </View> : null}
       {caption ? <Text style={{ fontFamily: fonts.medium, fontSize: 18, lineHeight: 28, color: ink }}>{caption}</Text> : null}
       {cur.kind === 'illustration' ? <Text style={{ fontFamily: fonts.medium, fontSize: 17, lineHeight: 27, color: soft }}>{t('photoIllustrationNote')}</Text> : null}
-      {onMakePixel && cur.kind === 'photo' && item.icon?.fromId !== cur.id ? (
-        <Pressable accessibilityRole="button" onPress={() => onMakePixel(cur.id)} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56, paddingVertical: 12 }}>
-          <Feather name="grid" size={15} color={colors.ai} />
-          <Text style={{ fontFamily: fonts.bold, fontSize: 18, color: colors.ai }}>{t('photoMakePixel')}</Text>
+      {onMakePicture && cur.kind === 'photo' && item.icon?.fromId !== cur.id ? (
+        <Pressable accessibilityRole="button" onPress={() => onMakePicture(cur.id)} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56, paddingVertical: 12 }}>
+          <Feather name="image" size={18} color={colors.ai} />
+          <Text style={{ fontFamily: fonts.bold, fontSize: 18, color: colors.ai }}>{t('photoMakePicture')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -96,6 +96,8 @@ export function AddPhotoCard({ item, author }: { item: Item; author?: string }) 
   const [kind, setKind] = useState<PhotoKind>('photo');
   const [caption, setCaption] = useState('');
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const okay = asked || Boolean(author) || kind === 'illustration'; // she adds her own pictures without being asked
   const [error, setError] = useState<string | null>(null);
   const by = author ?? data?.home.students.find((s) => s.role === 'pair')?.name ?? 'Student';
 
@@ -111,8 +113,8 @@ export function AddPhotoCard({ item, author }: { item: Item; author?: string }) 
     if (!a?.base64) return;
     setBusy(true);
     try {
-      replaceItem(await api.addPhoto(item.id, { base64: a.base64, mime: a.mimeType ?? 'image/jpeg', kind, caption: caption.trim() || undefined, by }));
-      setCaption(''); showToast(t('photoAdded'));
+      replaceItem(await api.addPhoto(item.id, { base64: a.base64, mime: a.mimeType ?? 'image/jpeg', kind, caption: caption.trim() || undefined, by, photoOk: kind === 'illustration' ? undefined : okay }));
+      setCaption(''); setAsked(false); showToast(t('photoAdded'));
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   };
@@ -123,7 +125,7 @@ export function AddPhotoCard({ item, author }: { item: Item; author?: string }) 
       <Text style={type.caption}>{t('photoAddLead')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(['photo', 'old-photo', 'illustration'] as const).map((k) => (
-          <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: kind === k }} aria-checked={kind === k} onPress={() => setKind(k)}
+          <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: kind === k }} aria-checked={kind === k} onPress={() => { setKind(k); setAsked(false); }}
             style={{ maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 12, minHeight: 56, borderRadius: 12, borderWidth: 1, borderColor: kind === k ? colors.ai : colors.line, backgroundColor: kind === k ? colors.aiTint : colors.sheet }}>
             <Text style={{ fontFamily: fonts.bold, fontSize: 18, color: kind === k ? colors.ai : colors.ink }}>{t(`photoKind_${k}` as Key)}</Text>
           </Pressable>
@@ -131,9 +133,10 @@ export function AddPhotoCard({ item, author }: { item: Item; author?: string }) 
       </View>
       {kind === 'illustration' ? <Text style={[type.caption, { color: colors.kaki }]}>{t('photoIllustrationNote')}</Text> : null}
       <Field label={t('photoCaption')} value={caption} onChangeText={setCaption} />
+      {author || kind === 'illustration' ? null : <ReadConfirm checked={asked} onChange={setAsked} label={t(kind === 'old-photo' ? 'adPhotoOkOld' : 'adPhotoOk')} />}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <View style={{ flexBasis: 180, flexGrow: 1, flexShrink: 1, minWidth: 0 }}><Button label={t('takePhoto')} icon="camera" busy={busy} onPress={() => add(true)} /></View>
-        <View style={{ flexBasis: 180, flexGrow: 1, flexShrink: 1, minWidth: 0 }}><Button label={t('choosePhoto')} kind="secondary" icon="image" busy={busy} onPress={() => add(false)} /></View>
+        <View style={{ flexBasis: 180, flexGrow: 1, flexShrink: 1, minWidth: 0 }}><Button label={t('takePhoto')} icon="camera" busy={busy} disabled={!okay} onPress={() => add(true)} /></View>
+        <View style={{ flexBasis: 180, flexGrow: 1, flexShrink: 1, minWidth: 0 }}><Button label={t('choosePhoto')} kind="secondary" icon="image" busy={busy} disabled={!okay} onPress={() => add(false)} /></View>
       </View>
       {error ? <Text style={[type.caption, { color: colors.danger }]}>{error}</Text> : null}
     </Card>

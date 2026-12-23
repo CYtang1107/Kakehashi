@@ -6,14 +6,14 @@ import crypto from 'node:crypto';
 import express, { type Request, type Response } from 'express';
 import cors from 'cors';
 import { STUDENT_PAY, type PayEntry, type PayKind, type Wallet, JMA_CODES, workerTake, type JobListing, type ServiceRequest, metresBetween, outingIsLive, OUTING_MAX_HOURS, type Home, type Outing, CHOICES, HELP_KINDS, SERVICE_CATALOG, isCleared, fixCost, type ServiceKind, CONDITION_PARTS, FIX_KINDS, freeSpot, HOUSE_STEPS, HOUSE_WISHES, type ConditionPart, type HouseStep, READINESS, WISHES, type ActivityStatus, type ReadinessStep, type Decision, type HandoverStage, type HomeBundle, type Item, type Payment, type PublicStory } from '@kakehashi/shared';
-import { db, findHome, findItem, reset, save, saveUpload, UPLOAD_DIR } from './db';
+import { db, dropUpload, findHome, findItem, readUpload, reset, save, saveUpload, UPLOAD_DIR } from './db';
 import { HOME_ID, TRACK, plans, stagePoint } from './seed';
 import { aiEnabled, estimateWithClaude, offlineEstimate } from './estimate';
 import { createCheckout, paymentsMode, readCheckout } from './payments';
 import { checkReport } from './pressure';
 import { mapPage } from './mapPage';
 import { trackPage } from './trackPage';
-import { pixelIcon } from './pixelize';
+import { forgetRemoved, itemRouter, upgradeIcons, type ItemStore } from './items';
 import { jstDate, weatherFor } from './weather';
 import { fallRouter, pendantKeys } from './fallAlert';
 
@@ -84,30 +84,10 @@ app.post('/api/home/:id/consent', (req, res) => {
   res.json(home.consent);
 });
 
-app.post('/api/items', async (req, res) => {
-  const { homeId, roomId, name, nameJa, photo, estimate } = req.body ?? {};
-  const home = findHome(homeId);
-  if (!home) return fail(res, 404, 'Home not found.');
-  const room = home.rooms.find((r) => r.id === roomId);
-  if (!room || room.status === 'safety') return fail(res, 400, 'Choose a room for this item.');
-  if (!name || typeof name !== 'string') return fail(res, 400, 'Give the item a name.');
-  const itemId = id('item');
-  const item: Item = {
-    id: itemId, homeId, roomId, name: name.trim().slice(0, 80), nameJa: nameJa?.trim() || undefined,
-    glyph: name.trim().slice(0, 1).toUpperCase(), decision: 'open', estimate,
-    x: Math.round(room.x + 16 + Math.random() * (room.w - 32)),
-    y: Math.round(room.y + 24 + Math.random() * (room.h - 40)),
-    journey: [{ at: now(), stage: 'home', by: home.seniorName, note: 'Logged on a visit' }],
-    thanks: [],
-  };
-  if (photo?.base64) {
-    item.photoUrl = saveUpload(itemId, photo.base64, photo.mime ?? 'image/jpeg');
-    await setIconFrom(item, { id: 'main', url: item.photoUrl }).catch(() => undefined);
-  }
-  db.items.push(item);
-  save();
-  res.status(201).json(item);
-});
+const itemStore: ItemStore = { home: findHome, items: () => db.items, removed: () => db.removed, save, saveFile: saveUpload, readFile: readUpload, dropFile: dropUpload };
+app.use(itemRouter(itemStore));
+if (forgetRemoved(itemStore)) save();
+upgradeIcons(itemStore).catch((e) => console.warn('Could not remake the item pictures:', e instanceof Error ? e.message : e));
 
 app.patch('/api/items/:id', (req, res) => {
   const item = findItem(req.params.id);
@@ -163,41 +143,6 @@ app.post('/api/items/:id/handover', (req, res) => {
   const pt = stage === 'delivered' && item.delivery ? item.delivery.to : stagePoint(stage);
   item.journey.push({ at: now(), stage, by: String(by).slice(0, 80), note: note ? String(note).slice(0, 200) : undefined, pt });
   if (stage === 'delivered') delete item.delivery;
-  save();
-  res.json(item);
-});
-
-// Add a photo to an item's album (students). Illustrations are labelled in the app; photos are never public.
-app.post('/api/items/:id/photos', async (req, res) => {
-  const item = findItem(req.params.id);
-  if (!item) return fail(res, 404, 'Item not found.');
-  const { base64, mime, kind, caption, by } = req.body ?? {};
-  if (!['photo', 'old-photo', 'illustration'].includes(kind)) return fail(res, 400, 'Say what kind of picture this is.');
-  if (!base64 || !String(mime ?? '').startsWith('image/')) return fail(res, 400, 'Choose a picture.');
-  if (String(base64).length > 12_000_000) return fail(res, 413, 'That picture is too large.');
-  const photos = (item.photos ??= []);
-  if (photos.length >= 12) return fail(res, 400, 'An item can have up to 12 pictures.');
-  const url = saveUpload(item.id, String(base64), String(mime));
-  photos.push({ id: id('ph'), url, kind, caption: caption ? String(caption).trim().slice(0, 140) : undefined, by: String(by || 'Student').slice(0, 40), at: now() });
-  if (kind === 'photo' && !item.icon) await setIconFrom(item, photos.at(-1)!).catch(() => undefined);
-  save();
-  res.status(201).json(item);
-});
-
-// The item's icon from one of its real photos (or back to the drawn icon with reset).
-async function setIconFrom(item: Item, photo: { id: string; url: string }) {
-  item.icon = await pixelIcon(fs.readFileSync(path.join(UPLOAD_DIR, path.basename(photo.url))), photo.id);
-}
-app.post('/api/items/:id/icon', async (req, res) => {
-  const item = findItem(req.params.id);
-  if (!item) return fail(res, 404, 'Item not found.');
-  if (req.body?.reset) { delete item.icon; save(); return res.json(item); }
-  const all = [...(item.photoUrl ? [{ id: 'main', url: item.photoUrl, kind: 'photo' }] : []), ...(item.photos ?? [])];
-  const photo = all.find((p) => p.id === req.body?.photoId) ?? all.find((p) => p.kind === 'photo');
-  if (!photo) return fail(res, 400, 'Add a photo of the item first.');
-  if (photo.kind !== 'photo') return fail(res, 400, 'Make the icon from a photo of the item itself.');
-  try { await setIconFrom(item, photo); }
-  catch { return fail(res, 422, 'Could not read that picture.'); }
   save();
   res.json(item);
 });

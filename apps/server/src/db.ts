@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Home, HomeFall, Item, PublicStory } from '@kakehashi/shared';
-import { addBathAndStairs, exampleStories, seedFall, seedHome, seedItems } from './seed';
+import type { RemovedItem } from './items';
+import { addBathAndStairs, demoIcon, exampleStories, seedFall, seedHome, seedItems, seedSize } from './seed';
 
 // A small JSON-file store. Good enough for a pilot with a handful of families.
 export const DATA_DIR = path.resolve(__dirname, '..', 'data');
@@ -12,6 +13,7 @@ interface Db {
   homes: Home[];
   items: Item[];
   examples: PublicStory[]; // invented stories from other towns, so the demo globe is not empty
+  removed: RemovedItem[]; // taken out by mistake or on purpose; can be brought back for a day
   fall: HomeFall[]; // kept apart from homes, which every role can read: this holds the alarms she cancelled
 }
 
@@ -25,7 +27,7 @@ for (const f of fs.existsSync(DEMO_DIR) ? fs.readdirSync(DEMO_DIR) : []) {
 }
 
 function fresh(): Db {
-  return { homes: [seedHome()], items: seedItems(), examples: exampleStories(), fall: [seedFall()] };
+  return { homes: [seedHome()], items: seedItems(), examples: exampleStories(), removed: [], fall: [seedFall()] };
 }
 
 // Older data files from earlier versions lack newer fields; demo data is simply re-seeded.
@@ -37,6 +39,12 @@ function load(): Db {
     if (!isCurrent(d)) throw new Error('outdated');
     // Added later than the rest; no need to reset a family's data for them.
     d.fall ??= [seedFall()];
+    d.removed ??= [];
+    for (const i of d.items) {
+      i.size ??= seedSize(i.id);
+      // Pixel icons became cartoon pictures. The demo items have theirs ready; the server remakes the others.
+      if (i.icon && !i.icon.url && i.icon.fromId === `ph-${i.id}-0`) i.icon = demoIcon(i.id) ?? i.icon;
+    }
     for (const h of d.homes) addBathAndStairs(h, d.items);
     return d;
   } catch {
@@ -58,6 +66,7 @@ export function reset() {
   const next = fresh();
   db.homes = next.homes;
   db.items = next.items;
+  db.removed = [];
   db.fall = next.fall;
   save();
 }
@@ -78,3 +87,6 @@ export function saveUpload(id: string, base64: string, mime: string): string {
   fs.writeFileSync(path.join(UPLOAD_DIR, name), Buffer.from(base64, 'base64'));
   return `/files/${name}`;
 }
+
+export const readUpload = (url: string) => fs.readFileSync(path.join(UPLOAD_DIR, path.basename(url)));
+export const dropUpload = (url: string) => fs.rmSync(path.join(UPLOAD_DIR, path.basename(url)), { force: true });

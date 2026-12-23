@@ -10,15 +10,16 @@ import { Feather } from '@expo/vector-icons';
 import { CHOICES, WISHES, pick, type Decision, type HandoverStage, type Item, type WishKind } from '@kakehashi/shared';
 import { StatusBanner, Button, Card, Columns, ConfirmationDialog, DecisionChip, Field, Fold, Screen, formatDate } from '../../src/ui';
 import { StoryPlayer, StoryRecorder } from '../../src/Audio';
-import { PixelIcon } from '../../src/PixelIcon';
-import { spriteFor } from '../../src/pixelArt';
+import { ItemPicture } from '../../src/ItemPicture';
 import { Journey } from '../../src/Journey';
 import { ShareCard } from '../../src/StoryShare';
-import { AddPhotoCard, PhotoCarousel } from '../../src/PhotoCarousel';
+import { AddPhotoCard, PhotoCarousel, itemPhotos } from '../../src/PhotoCarousel';
+import { EditItem } from '../../src/EditItem';
+import { ScanItem } from '../../src/ScanItem';
 import { TrackMap, isTrackable } from '../../src/TrackMap';
 import { useData } from '../../src/data';
 import { useI18n, type Key } from '../../src/i18n';
-import { api } from '../../src/api';
+import { api, fileUrl } from '../../src/api';
 import { getDecisionColors, fonts, type } from '../../src/theme';
 
 const wishKey = (k: WishKind) => `wish_${k.replace(/-/g, '_')}` as Key;
@@ -39,6 +40,7 @@ function LegacyItemScreen() {
   const [handoverBy, setHandoverBy] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState<string | null>(null); // the photo being made into the item's picture
 
   const run = async (key: string, fn: () => Promise<Item>, done?: string) => {
     setBusy(key);
@@ -67,7 +69,7 @@ function LegacyItemScreen() {
     title: name,
     leading: (
       <View style={{ width: 76, height: 76, borderRadius: 16, backgroundColor: colors.sheet, alignItems: 'center', justifyContent: 'center' }}>
-        <PixelIcon sprite={spriteFor(item)} size={58} />
+        <ItemPicture item={item} size={70} bare />
       </View>
     ),
   };
@@ -76,7 +78,7 @@ function LegacyItemScreen() {
     <Screen back wide header={header}>
       <Columns stickyLeft
         left={<>
-      <PhotoCarousel item={item} onMakePixel={student ? (photoId) => run('icon', () => api.setIcon(item.id, { photoId }), t('photoPixelMade')) : undefined} />
+      <PhotoCarousel item={item} onMakePicture={student ? setScanning : undefined} />
       {student && item.icon ? (
         <Pressable accessibilityRole="button" onPress={() => run('icon', () => api.setIcon(item.id, { reset: true }), t('saved'))} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
           <Text style={{ fontFamily: fonts.medium, fontSize: 17, color: colors.inkSoft }}>{t('iconReset')}</Text>
@@ -111,6 +113,7 @@ function LegacyItemScreen() {
             </Fold>
             {held ? <Text style={[type.caption, { color: colors.moss }]}>{t('heldUntil', { date: formatDate(item.holdUntil!, lang) })}</Text> : null}
           </Card>
+          <Fold title={t('edTitle')} icon="move" summary={t('edSummary')}><EditItem key={item.id} item={item} home={data.home} items={data.items} /></Fold>
           <Fold title={t('uxAddMemory')} icon="plus-circle">
           <Fold title={t('hPhotos')} icon="image"><AddPhotoCard item={item} /></Fold>
           <Fold title={t('hStories')} icon="edit-2">
@@ -194,6 +197,10 @@ function LegacyItemScreen() {
         </>}
       />
       {error ? <StatusBanner tone="error" title={error} /> : null}
+      <ConfirmationDialog visible={scanning !== null} title={t('photoMakePicture')} busy={busy === 'icon'} onCancel={() => setScanning(null)}>
+        {scanning ? <ScanItem uri={fileUrl(itemPhotos(item).find((p) => p.id === scanning)?.url)!} source={{ itemId: item.id, photoId: scanning }} onBack={() => setScanning(null)}
+          onDone={(s) => run('icon', () => api.setIcon(item.id, { photoId: scanning, frame: s.frame, touches: s.touches }), t('photoPictureMade')).then((ok) => { if (ok) setScanning(null); })} /> : null}
+      </ConfirmationDialog>
       <ConfirmationDialog visible={decision !== null} title={t('hReviewDecision')} busy={busy !== null}
         message={decision ? t('hDecisionBody', { name, decision: t(`decision_${decision}`) }) : ''}
         confirmLabel={decision ? t(`decision_${decision}`) : t('dsConfirm')} onCancel={() => { setDecision(null); setError(null); }}

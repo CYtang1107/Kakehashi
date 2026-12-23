@@ -263,8 +263,8 @@ export function Avatar({ initial, tone }: { initial: string; tone: 'plum' | 'mos
 }
 
 function Toast() {
-  const { toast } = useData();
-  return <ToastFeedback message={toast} />;
+  const { toast, toastAction } = useData();
+  return <ToastFeedback message={toast} action={toastAction ?? undefined} />;
 }
 
 export const formatDate = (iso: string, lang: 'en' | 'ja') => {

@@ -41,28 +41,32 @@ export function EmptyState({ title, message, action, icon = 'calendar' }: Notice
 }
 
 // Keep feedback readable even when the legacy provider clears its message sooner.
-export function ToastFeedback({ message, onDismiss }: { message: string | null; onDismiss?: () => void }) {
+// One that offers an action (such as Undo) stays longer.
+export function ToastFeedback({ message, action, onDismiss }: { message: string | null; action?: { label: string; onPress: () => void }; onDismiss?: () => void }) {
   const [visible, setVisible] = useState<string | null>(null);
+  const [offer, setOffer] = useState<typeof action>(undefined);
   const { palette } = useAccessibilityPreferences();
   const { bottom } = useSafeAreaInsets();
   const { t } = useI18n();
   useEffect(() => {
     if (!message) return;
     setVisible(message);
+    setOffer(action);
     if (Platform.OS !== 'web') AccessibilityInfo.announceForAccessibility(message);
   }, [message]);
   // A provider clearing its input should not cancel the retained toast's expiry.
   useEffect(() => {
     if (!visible) return;
-    const timeout = setTimeout(() => setVisible(null), motion.toastMs);
+    const timeout = setTimeout(() => setVisible(null), offer ? motion.toastMs * 2 : motion.toastMs);
     return () => clearTimeout(timeout);
-  }, [visible]);
+  }, [visible, offer]);
   if (!visible) return null;
   return <View pointerEvents="box-none" style={{ position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: bottom + spacing.lg, alignItems: 'center' }}>
     <View testID="toast-surface" accessibilityLiveRegion="polite" style={{ width: '100%', maxWidth: 680, padding: spacing.lg,
       ...floatingElevation, borderWidth: 1, borderColor: palette.border,
       borderRadius: radii.card, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
       <AppText style={{ color: palette.ink, flex: 1 }}>{visible}</AppText>
+      {offer ? <Button label={offer.label} kind="secondary" onPress={() => { setVisible(null); offer.onPress(); }} /> : null}
       <IconButton icon="x" label={t('close')} onPress={() => { setVisible(null); onDismiss?.(); }} />
     </View>
   </View>;

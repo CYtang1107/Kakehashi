@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+
+// Cartoon surfaces for the 3D house: flat colours with soft lines, worked out pixel by pixel so they look the
+// same on the web and on a phone (a phone has no canvas to draw on).
+const DETAIL = 64; // pixels per block
+type Paint = (x: number, y: number, w: number, h: number) => string;
+
+const line = (v: number, every: number, thick: number) => v % every < thick;
+const planks = (board: string, gap: string): Paint => (x, y) => {
+  const row = Math.floor(y / 24);
+  return line(y, 24, 2) || (x + (row % 3) * 38) % 112 < 2 ? gap : board;
+};
+const checks = (a: string, b: string, size: number): Paint => (x, y) => ((Math.floor(x / size) + Math.floor(y / size)) % 2 ? a : b);
+// Tatami mats: fine straw lines with a dark green cloth edge, laid in the usual staggered way.
+const tatami: Paint = (x, y, w, h) => {
+  const a = w / 3, b = h / 3, edge = 4;
+  const near = (v: number, at: number) => Math.abs(v - at) < edge;
+  const seam = x < edge || y < edge || x > w - edge || y > h - edge
+    || (near(x, a) && y < 2 * b) || (near(x, 2 * a) && y > b) || (near(y, b) && x > a) || (near(y, 2 * b) && x < 2 * a);
+  return seam ? '#73855A' : line(y, 6, 1) ? '#C3C98B' : '#CDD298';
+};
+const FLOORS: Record<string, Paint> = {
+  living: planks('#DDAE7B', '#CB9966'), bedroom: planks('#E8C598', '#D9B07F'), storage: planks('#C09470', '#AC805D'),
+  kitchen: checks('#F3EEE3', '#E6DECE', 30), bath: checks('#D8EBEF', '#C7E0E6', 18), washitsu: tatami,
+  stairs: () => '#D9B282',
+};
+
+const cache = new Map<string, THREE.DataTexture>();
+export function floorTexture(roomId: string, w: number, d: number): THREE.DataTexture {
+  const key = `${roomId} ${w} ${d}`;
+  const old = cache.get(key);
+  if (old) return old;
+  const paint = FLOORS[roomId] ?? FLOORS.living, W = Math.round(w * DETAIL), H = Math.round(d * DETAIL);
+  const data = new Uint8Array(W * H * 4), colour = new Map<string, number[]>();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = paint(x, y, W, H);
+    let rgb = colour.get(c);
+    if (!rgb) colour.set(c, rgb = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+    data.set([rgb[0], rgb[1], rgb[2], 255], ((H - 1 - y) * W + x) * 4); // the texture's first row is the bottom one
+  }
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}
+
+// A rounded slab for the garden.
+export function roundedSlab(w: number, d: number, r: number, h: number): THREE.ExtrudeGeometry {
+  const a = w / 2, b = d / 2, s = new THREE.Shape();
+  s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r);
+  s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b); s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r);
+  s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b);
+  return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3 });
+}
+
+// Item pictures, loaded once. A picture that cannot load is tried again next time.
+const pictures = new Map<string, Promise<THREE.Texture>>();
+export function loadPicture(uri: string): Promise<THREE.Texture> {
+  const old = pictures.get(uri);
+  if (old) return old;
+  const next = new Promise<THREE.Texture>((resolve, reject) => {
+    new THREE.TextureLoader().load(uri, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      resolve(tex);
+    }, undefined, reject);
+  });
+  pictures.set(uri, next);
+  next.catch(() => pictures.delete(uri));
+  return next;
+}
+
+// An item that has left: a pale shape with a soft line round it, where it used to stand.
+export function ghostSprite(material: THREE.SpriteMaterial) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `
+      float inkAt(vec2 uv) { return uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 ? 0.0 : texture2D(map, uv).a; }
+      void main() {`).replace('#include <map_fragment>', `
+      float shape = inkAt(vMapUv), inside = shape;
+      for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; inside = min(inside, inkAt(vMapUv + 0.035 * vec2(cos(a), sin(a)))); }
+      float edge = shape - inside;
+      float light = smoothstep(0.12, 0.7, dot(texture2D(map, vMapUv).rgb, vec3(0.3, 0.6, 0.1))); // a faint memory of what it was
+      vec3 faint = mix(vec3(0.62, 0.48, 0.37), vec3(1.0, 0.97, 0.91), light);
+      diffuseColor = vec4(mix(faint, vec3(0.36, 0.22, 0.13), edge), shape * mix(0.52, 0.78, edge));`);
+  };
+  material.customProgramCacheKey = () => 'ghost';
+}

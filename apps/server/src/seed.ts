@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { freeSpot, newFall, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
+import { freeSpot, newFall, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type ItemSize, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
 // Same folder as db.ts's UPLOAD_DIR (not imported, to avoid a circular import).
 const UPLOAD_DIR = path.resolve(__dirname, '..', 'data', 'uploads');
 import { NEARBY } from './nearby';
@@ -253,6 +253,15 @@ function demoPhotos(itemId: string): ItemPhoto[] {
     .map((p, i) => ({ id: `ph-${itemId}-${i}`, url: `/files/${p.file}`, kind: p.kind, caption: p.caption, captionJa: p.captionJa, by: 'Yui', at: at('2026-10-10') }));
 }
 
+// Cartoon pictures of the demo items, made ahead by scripts/make-demo-cartoons.ts.
+export function demoIcon(itemId: string): ItemIcon | undefined {
+  const file = path.join(UPLOAD_DIR, 'demo-cartoons.json');
+  const size = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8'))[itemId] as { w: number; h: number } | undefined : undefined;
+  return size ? { url: `/files/demo-${itemId}-cartoon.png`, ...size, fromId: `ph-${itemId}-0` } : undefined;
+}
+const SIZES: Record<string, ItemSize> = { desk: 'large', kimono: 'large', camera: 'small', sunglasses: 'small', cooker: 'small' };
+export const seedSize = (itemId: string): ItemSize => SIZES[itemId] ?? 'medium';
+
 function withTracks(items: Item[]): Item[] {
   return items.map((it) => {
     const owner = it.id === 'cooker' ? TRACK.ownerIkarashi : TRACK.ownerNishi;
@@ -260,9 +269,8 @@ function withTracks(items: Item[]): Item[] {
     const delivery: Delivery | undefined = it.id === 'desk'
       ? { by: 'Arif', from: TRACK.home, to: TRACK.ownerNishi, startedAt: at('2026-10-10'), minutes: 35, simulated: true } : undefined;
     const photos = demoPhotos(it.id);
-    const iconFile = path.join(UPLOAD_DIR, `demo-${it.id}-icon.json`);
-    const icon: ItemIcon | undefined = DEMO_PHOTOS[it.id] && fs.existsSync(iconFile) ? JSON.parse(fs.readFileSync(iconFile, 'utf8')) : undefined;
-    return { ...it, journey, ...(delivery ? { delivery } : {}), ...(photos.length ? { photos } : {}), ...(icon ? { icon } : {}) };
+    const icon = DEMO_PHOTOS[it.id] ? demoIcon(it.id) : undefined;
+    return { ...it, size: seedSize(it.id), journey, ...(delivery ? { delivery } : {}), ...(photos.length ? { photos } : {}), ...(icon ? { icon } : {}) };
   });
 }
 

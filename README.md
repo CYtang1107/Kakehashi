@@ -46,7 +46,7 @@ To check colour contrast after changing the theme: `npm run contrast -w apps/mob
 - The free service sleeps after about 15 minutes without visitors; the first visit after that takes up to a minute.
 - Demo data resets to the example family whenever the service restarts, and changes visitors make are shared by everyone using the link.
 - No API keys are set: AI estimates run offline and payments stay in demo mode. Don't add live keys to a public demo.
-- Demo photos are the team's own pictures, committed in `apps/server/demo` (the sunglasses), so the hosted demo shows them too. Never use a stranger's or a seller's photo. To add one: `npx tsx scripts/make-demo-asset.ts <photo> <item id>` in `apps/server` makes a resized WebP without metadata (phone photos can carry GPS) and its pixel icon.
+- Demo photos are the team's own pictures, committed in `apps/server/demo` (the sunglasses), so the hosted demo shows them too. Never use a stranger's or a seller's photo. To add one: `npx tsx scripts/make-demo-asset.ts <photo> <item id>` in `apps/server` makes a resized WebP without metadata (phone photos can carry GPS); then add its frame to `scripts/make-demo-cartoons.ts` and run that to make its cartoon picture.
 
 To try the hosted build locally: `EXPO_PUBLIC_API_URL=same-origin npm run build:hosted`, then `npm run start:hosted` and open http://localhost:4100.
 
@@ -56,15 +56,16 @@ To try the hosted build locally: `EXPO_PUBLIC_API_URL=same-origin npm run build:
 
 - Her stories: the story behind an item in her words and her real voice (with consent), kept for the family even after the item has gone.
 - **Item photo album:** swipe through an item's pictures like a post: a photo of the item today, old family photos, and illustrations, which always carry an "Illustration (AI-made)" label so nothing imagined passes as a real memory. Photos stay private to the family.
-- **Pixel icon from a photo:** the first real photo of an item also becomes its icon (32×32, the photo's own 16 colours) in lists, the floor plan and the 3D house. Students can pick another photo or go back to the drawn icon.
+- **Scan an item:** the student ticks "She said it is OK to photograph this item", takes a photo and draws a frame round the item. A light sweeps over it, the room fades away and the item is left as a cartoon. They can rub out what does not belong or paint back a missing part, then choose its size and room, tap the floor where it really stands, and it drops into the house. The app then asks whether she would like to tell its story now. All of this runs on KAKEHASHI's own server (no AI service, no key), and saved photos lose their hidden location data. Without a photo, the item gets a drawing.
+- **Change, move or remove an item**, with an undo. A removed item can come back for 24 hours, then its photos and story are deleted. An item with a delivery or a handover record cannot be removed.
 - Her choice for each item, with **Not now** first. An item she agrees to let go stays home until the next visit, in case she changes her mind.
 - Visit reports pass a **fresh-eyes check** for pushy or disrespectful wording, then the student ticks **"I read this report myself"** before it can be sent. The family sees "Read by Yui before sending". The monthly letter can't be marked printed until a student confirms they read the whole letter.
 - Between visits: a printed monthly letter (思い出だより) and a phone call, logged for the family with her agreement.
 
 ### Digital 実家
 
-- **3D house** in pixel art. **Colour by** her choices, stories or planned fixes, with counts. **Evening light** shows the house at night lit only by night lights: *Tonight* (installed) or *With her plan* (also the ones she agreed to); unfixed fall risks pulse red.
-- **Floor plan** with room photos, and **memory mode** (the house at dusk, every item with a story glowing, plus a memory tour).
+- **3D house** in cartoon style that fits a phone: drag to turn, zoom with the buttons, a pinch or the scroll wheel, tap a room's name to look inside, tap an item to see a card with its story. **An item that has left stays as a soft outline** where it used to stand, with its story and where it went. **Colour by** her choices, stories or planned fixes, with counts. **Evening light** shows the house at night lit only by night lights: *Tonight* (installed) or *With her plan* (also the ones she agreed to); unfixed fall risks pulse red.
+- **Floor plan** with the same item pictures and room photos, and **memory mode** (the house at dusk, every item with a story glowing, plus a memory tour).
 - **Neighbourhood map** (MapLibre GL, OpenFreeMap tiles): her places as lettered pins (A–F: activity venues, her care support centre, doctor, supermarket, library) and every other clinic, pharmacy, care place and shop nearby as dots, with walking times and directions. The places are real, copied from OpenStreetMap (see `apps/server/src/nearby.ts`); her home and the activities are examples.
 
 ### Safer home plan (安心リフォーム)
@@ -198,16 +199,19 @@ apps/server            Express API, JSON-file storage (apps/server/data, not com
   src/mapPage.ts       Neighbourhood map page (/map/:homeId)
   src/trackPage.ts     Item tracking page (/track/:itemId)
   src/weather.ts       Live JMA weather warnings
-  src/pixelize.ts      Pixel icons from item photos (sharp)
+  src/items.ts         Adding, scanning, moving and removing items
+  src/cutout.ts        Finds the item inside the frame (GrabCut, plain TypeScript)
+  src/cartoon.ts       Turns the cut-out into its cartoon picture (sharp)
   src/nearby.ts        Real nearby places from OpenStreetMap
-  demo/                The team's own demo photos and their pixel icons
-  scripts/             make-demo-asset.ts (turns a photo into a demo asset)
+  demo/                The team's own demo photos and their cartoon pictures
+  scripts/             make-demo-asset.ts (photo), make-demo-cartoons.ts (cartoon pictures)
 apps/mobile            Expo Router app (iOS, Android, web)
   app/                 Screens per role: her/, family/, student/, worker/, stories/, item/
   src/                 Shared components (3D house, maps, story globe, cards, i18n)
-  scripts/             check-contrast.ts (WCAG check for the theme colours)
+  assets/items/        Drawings for items without a photo
+  scripts/             check-contrast.ts (WCAG check for the theme colours), make-item-drawings.cjs
 packages/shared        Types and rules shared by both
-docs/superpowers       Design spec and build plan for the night band and laptop layout
+docs/superpowers       Design specs and build plans
 render.yaml            The public demo on Render
 ```
 

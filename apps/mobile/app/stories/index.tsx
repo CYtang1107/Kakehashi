@@ -5,9 +5,8 @@ import { Feather } from '@expo/vector-icons';
 import { pick, type PublicStory } from '@kakehashi/shared';
 import { Button, ConfirmationDialog, Field, StatusBanner, Screen, formatDate, Fold } from '../../src/ui';
 import { StoryPlayer } from '../../src/Audio';
-import { PixelIcon } from '../../src/PixelIcon';
+import { ItemPicture } from '../../src/ItemPicture';
 import { PhotoCarousel } from '../../src/PhotoCarousel';
-import { spriteFor } from '../../src/pixelArt';
 import { StoryGlobe } from '../../src/StoryGlobe';
 import { useI18n, type Key } from '../../src/i18n';
 import { api } from '../../src/api';
@@ -54,7 +53,7 @@ export function StoriesFeedContent() {
             {stories.map((st) => (
               <Pressable key={st.id} accessibilityRole="button" onPress={() => setSelected(st.id)}
                 style={{ minHeight: 56, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: st.id === selected ? colors.ai : colors.line, backgroundColor: st.id === selected ? colors.aiTint : colors.sheet }}>
-                <PixelIcon sprite={spriteFor({ id: st.id, name: st.name, nameJa: st.nameJa, icon: st.icon })} size={22} />
+                <ItemPicture item={st} size={30} bare />
                 <Text style={{ fontFamily: fonts.medium, fontSize: 17, color: colors.ink }}>{pick(lang, st.name, st.nameJa)}</Text>
                 {st.example ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#D9B26A' }} /> : null}
               </Pressable>
@@ -136,7 +135,7 @@ function StoryPost({ story, withJourney }: { story: PublicStory; withJourney?: b
       {/* Header: the item's icon as the avatar, who told it, when */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingHorizontal: cardPadding }}>
         <View style={{ width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line }}>
-          <PixelIcon sprite={spriteFor({ id: story.id, name: story.name, nameJa: story.nameJa, icon: story.icon })} size={30} />
+          <ItemPicture item={story} size={38} bare />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: colors.ink }}>{pick(lang, story.name, story.nameJa)}{story.year ? ` · ${story.year}` : ''}</Text>
