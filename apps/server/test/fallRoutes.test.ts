@@ -54,6 +54,13 @@ describe('the pendant endpoint', () => {
     assert.deepEqual(Object.keys(falls[0].log[0]).sort(), ['at', 'battery', 'device', 'event', 'simulated', 'told']);
     assert.ok(!/37\.9|139|accel|audio|uptime/.test(JSON.stringify(falls)));
   });
+  it('forgets the old battery level when the pendant can no longer measure it', async () => {
+    await pendant('status', { battery: 80 });
+    assert.equal((await view('student')).pendant.battery, 80);
+    await pendant('status', { battery: -1 });
+    assert.equal((await view('student')).pendant.battery, undefined);
+  });
+
   it('treats battery -1 as not measured', async () => {
     await pendant('status');
     assert.equal((await view('student')).pendant.battery, undefined);

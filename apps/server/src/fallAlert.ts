@@ -34,7 +34,7 @@ export function fallRouter({ all, save, keys, simulateFor, now = Date.now }: Fal
     const event = req.body.event as PendantEventName;
     if (!PENDANT_EVENTS.includes(event)) return fail(res, 400, 'Unknown event.');
     const level = Number(req.body.battery);
-    const battery = level >= 0 && level <= 100 ? Math.round(level) : undefined; // -1 means not measured
+    const battery = level >= 0 && level <= 100 ? Math.round(level) : level === -1 ? null : undefined; // -1 means not measured
     const { told } = receiveEvent(f, { device, event, battery, simulated: false }, now());
     save();
     res.status(201).json({ ok: true, told });

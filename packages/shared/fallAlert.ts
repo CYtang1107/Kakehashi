@@ -75,15 +75,15 @@ export function fallStage(a: FallAlert, nowMs: number): FallStage {
   return !a.okAt && nowMs - Date.parse(a.askedAt) >= FALL_UNANSWERED_MS ? 'unanswered' : 'asked';
 }
 
-// Changes f. `told` says whether her circle was asked.
-export function receiveEvent(f: HomeFall, e: { device: string; event: PendantEventName; battery?: number; simulated: boolean }, nowMs: number): { told: boolean } {
+// Changes f. `told` says whether her circle was asked. A battery of null means the pendant could not measure it.
+export function receiveEvent(f: HomeFall, e: { device: string; event: PendantEventName; battery?: number | null; simulated: boolean }, nowMs: number): { told: boolean } {
   const at = iso(nowMs);
   // A simulated ping never hides what the real pendant last said.
-  if (!e.simulated || !f.pendant || f.pendant.simulated) f.pendant = { lastSeenAt: at, battery: e.battery ?? f.pendant?.battery, simulated: e.simulated };
+  if (!e.simulated || !f.pendant || f.pendant.simulated) f.pendant = { lastSeenAt: at, battery: e.battery === null ? undefined : e.battery ?? f.pendant?.battery, simulated: e.simulated };
   if (e.event === 'status') return { told: false };
 
   const told = e.event !== 'cancelled' && passOn(f, e.event, e.simulated, nowMs);
-  f.log = [{ at, device: e.device, event: e.event, told, simulated: e.simulated, ...(e.battery === undefined ? {} : { battery: e.battery }) }, ...f.log].slice(0, 200);
+  f.log = [{ at, device: e.device, event: e.event, told, simulated: e.simulated, ...(e.battery == null ? {} : { battery: e.battery }) }, ...f.log].slice(0, 200);
   return { told };
 }
 
