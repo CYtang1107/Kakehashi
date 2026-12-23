@@ -96,6 +96,7 @@ export default function Visit() {
         </Pressable>
       ))}
       <Button label={t('tabAdd')} kind="secondary" icon="camera" onPress={() => router.push('/student/add')} />
+      <Button label={t('frArrange')} kind="secondary" icon="move" accessibilityHint={t('frStudent')} onPress={() => router.push('/student/furniture')} />
             <Fold title={t('roomPhotosTitle')} icon="image" summary={t('foldPhotos', { n: current.photos.length })}><RoomCapture roomId={current.id} /></Fold>
           </> },
           { id: 'safety', label: t('uxSafetyFuture'), icon: 'shield', description: followUp ? t('ffTask') : undefined, content: <>

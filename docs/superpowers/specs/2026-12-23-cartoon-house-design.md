@@ -32,6 +32,9 @@ Goal: make the house and its items clean, friendly and easy to use on a phone, a
 - Every room has furniture (`packages/shared/furniture.ts`). Each kind lists its places: how high, whether the item stands on it, hangs in it or lies in a drawer, and the largest size that fits. A drawer with something in it is drawn open.
 - An item remembers its place (`kept: { piece, slot }`), not only a point on the floor. One place holds one item.
 - Tapping a piece of furniture lists what is kept there. Choosing an item from the list on a phone moves the camera to it.
+- The family and the student can arrange the furniture (`ArrangeFurniture.tsx`): add, drag, nudge, turn (four ways), change room, name, remove. While it is dragged, a piece already shows where it would really stand. A pointer above the chosen piece shows through other furniture, so it is never lost. A new plant or box goes into a free corner.
+- The rules for where a piece fits are shared by the app and the server: inside the walls with room for its open drawer or its rug, never on another piece, back to the wall when it is put down close to one. The stairs stay clear, and only the bath takes a tub.
+- Items kept in a piece move with it. Things on the floor step aside for it. Removing a piece never removes an item.
 - While looking inside a room, tall furniture standing in front of it is hidden, whichever way the house is turned.
 - Items that have left are drawn as a pale shape with a soft line (a small shader on the same picture), and come back in full in memory mode.
 - Room names show in the whole view; item names show inside a room. Names move apart when they would overlap.
@@ -46,9 +49,13 @@ Goal: make the house and its items clean, friendly and easy to use on a phone, a
 | `POST /api/items/:id/details` | Name, size, room and place. A place that is taken or too small is refused (409) |
 | `POST /api/items/:id/icon` | Makes the picture from another photo, or goes back to the drawing |
 | `DELETE /api/items/:id`, `POST /api/items/:id/restore` | Remove and undo |
+| `POST /api/home/:id/furniture` | Adds a piece where it fits: along a wall if it has a back |
+| `POST /api/home/:id/furniture/:pieceId` | Moves, turns or names it. Refused (409) where there is no room |
+| `DELETE /api/home/:id/furniture/:pieceId`, `POST …/restore` | Remove and undo, with the items it held |
 
 ## Known limits
 
 - An item made of very different materials (a sewing machine on a dark wooden base) can lose a part, which has to be painted back by hand.
 - Tested in a browser at phone and laptop size. Not tested as an installed iOS or Android app.
-- The floor plan and the furniture are the example home's, not her real ones. They cannot be edited in the app yet.
+- The rooms and walls are the example home's. The furniture can be arranged, but the floor plan cannot be changed in the app yet.
+- Furniture has one size and colour for each kind. In an installed app a piece is moved by tapping the floor or with the arrows; dragging works in a browser.

@@ -61,7 +61,7 @@ export function PlaceItem({ home, items, picture, value, onChange }: { home: Hom
   );
 }
 
-function Chips<V extends string>({ label, value, options, onChange, note }: { label: string; value: V; options: (readonly [V, string])[]; onChange: (v: V) => void; note?: string }) {
+export function Chips<V extends string>({ label, value, options, onChange, note }: { label: string; value: V; options: (readonly [V, string])[]; onChange: (v: V) => void; note?: string }) {
   const { palette } = useAccessibilityPreferences();
   return (
     <View style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel={label}>

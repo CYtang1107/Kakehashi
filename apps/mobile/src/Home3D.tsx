@@ -1,9 +1,9 @@
 import { useAccessibilityPreferences } from './design-system/preferences';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, View, type GestureResponderEvent } from 'react-native';
-import { Canvas, invalidate, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, invalidate, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BLOCK, PIECES, freeSlots, hasLeft, keptIn, pick, slotPlace, type Item, type ItemSize, type KeptAt, type Piece, type Room, type SafetyFix } from '@kakehashi/shared';
+import { BLOCK, PIECES, byWall, freeSlots, hasLeft, keptIn, pick, roomTakes, settle, slotPlace, type Item, type ItemSize, type KeptAt, type Piece, type Room, type SafetyFix, type Turn } from '@kakehashi/shared';
 import { AppText as Text } from './design-system/AppText';
 import { IconButton } from './design-system/Controls';
 import { drawPiece } from './furniture';
@@ -95,13 +95,37 @@ function RoomFloor({ room, tint, onPress }: { room: Room; tint: (c: string) => s
 const inFront = (p: Piece, room: Room, eye: THREE.Vector3) => {
   const { w, h } = PIECES[p.kind], x = toX(p.x), z = toZ(p.y), back = new THREE.Vector2(x - eye.x, z - eye.z).setLength(h);
   return h > 0.6 && p.roomId !== room.id && [-0.4, 0, 0.4].some((u) => [0.4, 0.75, 1].some((k) => {
-    const gx = toGrid(x + (p.turn ? 0 : u * w) + back.x * k, 4), gy = toGrid(z + (p.turn ? u * w : 0) + back.y * k, 3);
+    const side = (p.turn ?? 0) % 2 === 1, gx = toGrid(x + (side ? 0 : u * w) + back.x * k, 4), gy = toGrid(z + (side ? u * w : 0) + back.y * k, 3);
     return gx > room.x + 6 && gx < room.x + room.w - 6 && gy > room.y + 6 && gy < room.y + room.h - 6;
   }));
 };
 interface Aside { piece: Piece; room: Room }
 function useAside(ref: React.RefObject<THREE.Group | null>, aside?: Aside) {
   useFrame(({ camera }) => { if (ref.current) ref.current.visible = !aside || !inFront(aside.piece, aside.room, camera.position); });
+}
+
+// Furniture that is moved, and everything kept in it, slides across to its new place with a small lift on the way.
+const SLIDE_S = 0.42;
+function useGlide(ref: React.RefObject<THREE.Group | null>, x: number, y: number, z: number, yaw: number, slide: boolean) {
+  const from = useRef<{ x: number; y: number; z: number; yaw: number; at: number | null } | null>(null);
+  useLayoutEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    from.current = slide && g.userData.placed ? { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y, at: null } : null;
+    g.userData.placed = true;
+    if (!from.current) { g.position.set(x, y, z); g.rotation.y = yaw; }
+    invalidate();
+  }, [x, y, z, yaw]);
+  useFrame(({ clock }) => {
+    const g = ref.current, f = from.current;
+    if (!g || !f) return;
+    f.at ??= clock.elapsedTime;
+    const t = Math.min(1, (clock.elapsedTime - f.at) / SLIDE_S), k = t * t * (3 - 2 * t);
+    const spin = Math.atan2(Math.sin(yaw - f.yaw), Math.cos(yaw - f.yaw)); // the short way round
+    g.position.set(f.x + (x - f.x) * k, f.y + (y - f.y) * k + Math.sin(k * Math.PI) * 0.16, f.z + (z - f.z) * k);
+    g.rotation.y = f.yaw + spin * k;
+    if (t === 1) { g.rotation.y = yaw; from.current = null; } else invalidate();
+  });
 }
 
 // ---------- Items ----------
@@ -112,8 +136,8 @@ const bounce = (t: number) => { // falls, then settles with two small bounces
 };
 const DROP_S = 1.15;
 
-function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected, glow, tint, ring, drop, still, aside, onSelect }: {
-  picture: Picture; size?: ItemSize; x: number; y: number; h?: number; how?: 'on' | 'in' | 'drawer'; gone?: boolean; selected?: boolean; glow?: boolean; tint: string; ring?: string | null; drop?: boolean; still?: boolean; aside?: Aside; onSelect?: () => void;
+function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected, glow, tint, ring, drop, still, slide = false, aside, onSelect }: {
+  picture: Picture; size?: ItemSize; x: number; y: number; h?: number; how?: 'on' | 'in' | 'drawer'; gone?: boolean; selected?: boolean; glow?: boolean; tint: string; ring?: string | null; drop?: boolean; still?: boolean; slide?: boolean; aside?: Aside; onSelect?: () => void;
 }) {
   const [map, setMap] = useState<THREE.Texture | null>(null);
   const root = useRef<THREE.Group>(null), body = useRef<THREE.Group>(null), pulse = useRef<THREE.Mesh>(null), born = useRef<number | null>(null);
@@ -124,6 +148,7 @@ function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected
   }, [picture.uri]);
   useEffect(() => { invalidate(); }, [map]); // draw again once the picture is in place
   useAside(root, aside);
+  useGlide(root, toX(x), FLOOR + h, toZ(y), 0, slide && !still);
   const material = useMemo(() => itemMaterial({ gone, kept: Boolean(how) }), [gone, Boolean(how), map]);
   useEffect(() => () => material.dispose(), [material]);
   material.map = map;
@@ -154,7 +179,7 @@ function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected
   const big = TALL[size], wide = picture.w >= picture.h, w = wide ? big : (big * picture.w) / picture.h, tall = wide ? (big * picture.h) / picture.w : big;
   const round = Math.hypot(w, tall) * 1.16, touch = Math.max(round, 0.42);
   return (
-    <group ref={root} position={[toX(x), FLOOR + h, toZ(y)]}>
+    <group ref={root}>
       {how === 'drawer' ? null : (
         <mesh rotation={[-Math.PI / 2, 0, 0]} scale={[w * 0.95, Math.min(w, tall) * 0.5, 1]} position={[0, 0.006, 0]}>
           <circleGeometry args={[0.5, 32]} /><meshBasicMaterial color="#4A3324" transparent opacity={gone ? 0.1 : 0.26} depthWrite={false} />
@@ -185,18 +210,29 @@ function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected
 
 // ---------- Furniture ----------
 // While an item is being placed, each place that is free and big enough shows a plus.
-function Furniture({ piece, open, tint, line, aside, onPress, pads, onPad }: { piece: Piece; open: boolean[]; tint: string; line: string; aside?: Aside; onPress?: (at: THREE.Vector3) => void; pads?: number[]; onPad?: (slot: number) => void }) {
+const noHit = () => undefined;
+interface Grab { down: (e: ThreeEvent<PointerEvent>) => void; move: (e: ThreeEvent<PointerEvent>) => void; up: (e: ThreeEvent<PointerEvent>) => void }
+function Furniture({ piece, open, tint, line, aside, onPress, pads, onPad, slide = false, chosen, grab }: { piece: Piece; open: boolean[]; tint: string; line: string; aside?: Aside; onPress?: (at: THREE.Vector3) => void; pads?: number[]; onPad?: (slot: number) => void; slide?: boolean; chosen?: boolean; grab?: Grab }) {
   const drawn = useMemo(() => drawPiece(piece.kind, open), [piece.kind, open.join()]);
-  const { slots } = PIECES[piece.kind], root = useRef<THREE.Group>(null);
+  const { slots, w, d, h } = PIECES[piece.kind], root = useRef<THREE.Group>(null);
   useAside(root, aside);
+  useGlide(root, toX(piece.x), FLOOR, toZ(piece.y), ((piece.turn ?? 0) * Math.PI) / 2, slide);
   return (
-    <group ref={root} position={[toX(piece.x), FLOOR, toZ(piece.y)]} rotation={[0, piece.turn ? Math.PI / 2 : 0, 0]}>
+    <group ref={root}>
       <mesh geometry={drawn.body} castShadow receiveShadow onClick={onPress ? (e) => {
         if (e.delta > 8 || !root.current?.visible || e.intersections.some((hit) => hit.eventObject.name === 'item')) return; // the item on it was meant
         e.stopPropagation();
         onPress(e.point);
       } : undefined}><meshLambertMaterial vertexColors color={tint} /></mesh>
       <mesh geometry={drawn.line}><meshBasicMaterial color={line} side={THREE.BackSide} /></mesh>
+      {chosen ? <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}><planeGeometry args={[w + 0.2, d + 0.2]} /><meshBasicMaterial color="#F2A93B" transparent opacity={0.6} depthWrite={false} /></mesh> : null}
+      {chosen ? <group name="pointer" position={[0, h + 0.26, 0]} rotation={[Math.PI, 0, 0]}>{/* shows through other furniture, so the chosen piece is never lost behind it */}
+        <mesh renderOrder={8} raycast={noHit}><coneGeometry args={[0.13, 0.22, 20]} /><meshBasicMaterial color="#FFFFFF" transparent depthTest={false} depthWrite={false} /></mesh>
+        <mesh renderOrder={9} raycast={noHit}><coneGeometry args={[0.095, 0.16, 20]} /><meshBasicMaterial color="#E08A1E" transparent depthTest={false} depthWrite={false} /></mesh>
+      </group> : null}
+      {grab ? ( // its whole outline can be taken hold of, not only the thin legs of a table
+        <mesh name="grab" visible={false} position={[0, h / 2, 0]} onPointerDown={grab.down} onPointerMove={grab.move} onPointerUp={grab.up} onPointerCancel={grab.up} onClick={(e) => { if (e.delta <= 8) e.stopPropagation(); }}><boxGeometry args={[w + 0.08, h + 0.05, d + 0.08]} /><meshBasicMaterial /></mesh>
+      ) : null}
       {pads?.map((n) => {
         const s = slots[n], shut = s.how === 'drawer' && !open[n];
         return (
@@ -243,7 +279,8 @@ const NightLight = ({ fix }: { fix: SafetyFix }) => (
 
 // ---------- Looking around ----------
 interface Look { yaw: number; zoom: number; x: number; z: number }
-const WHOLE: Look = { yaw: -0.62, zoom: 1, x: 0, z: 0 };
+export const START_YAW = -0.62;
+const WHOLE: Look = { yaw: START_YAW, zoom: 1, x: 0, z: 0 };
 interface Tag { id: string; text: string; count?: number; x: number; z: number; h: number; w: number; d: number; kind: 'room' | 'item'; pos: Animated.ValueXY; onPress?: () => void }
 
 // Moves the camera to where it should look, and keeps the name tags over their rooms and items.
@@ -290,17 +327,28 @@ function Eye({ goal, now, tags, still }: { goal: React.MutableRefObject<Look>; n
   return null;
 }
 
+// Arranging the furniture: any piece can be chosen, and the chosen one dragged or put down with a tap on the floor.
+export interface Arranging { onPut: (to: { roomId: string; x: number; y: number; turn: Turn }) => Promise<void>; onNo: (why: 'room' | 'full') => void; onYaw?: (yaw: number) => void }
 export interface Placing { picture: Picture; size: ItemSize; roomId: string; x: number; y: number; kept?: KeptAt }
-export function Home3D({ rooms, furniture = [], items, selected, onSelect, onClear, piece, onPiece, memory = false, fixes = [], colorBy = 'none', evening = 'off', fill, placing, onPlace, dropId, ratio = 1.15 }: {
+export function Home3D({ rooms, furniture: pieces = [], items: things, selected, onSelect, onClear, piece, onPiece, memory = false, fixes = [], colorBy = 'none', evening = 'off', fill, placing, onPlace, dropId, arranging, ratio = 1.15 }: {
   rooms: Room[]; furniture?: Piece[]; items: Item[]; selected?: string; onSelect?: (id: string) => void; onClear?: () => void; memory?: boolean;
   piece?: string; onPiece?: (id: string) => void; // the piece of furniture being looked at
   fixes?: SafetyFix[]; colorBy?: ColorBy; evening?: Evening; fill?: boolean; ratio?: number;
   placing?: Placing; // choosing where a new or moved item stands
   onPlace?: (to: { x: number; y: number; kept?: KeptAt }) => void;
+  arranging?: Arranging;
   dropId?: string; // an item that has just been added: it drops into its room
 }) {
   const { reducedMotion: still } = useAccessibilityPreferences();
   const { t, lang } = useI18n();
+  // While a piece is dragged it shows where it would really stand, with everything kept in it.
+  const [held, setHeld] = useState<{ id: string; roomId: string; x: number; y: number; turn: Turn } | null>(null);
+  const holding = useRef<{ id: string; dx: number; dy: number; from: [number, number]; moved: boolean } | null>(null);
+  const furniture = useMemo(() => (held ? pieces.map((p) => (p.id === held.id ? { ...p, ...held } : p)) : pieces), [pieces, held]);
+  const items = useMemo(() => {
+    const p = held && furniture.find((o) => o.id === held.id);
+    return p ? things.map((i) => (i.kept?.piece === p.id ? { ...i, ...slotPlace(p, i.kept.slot), roomId: p.roomId } : i)) : things;
+  }, [things, furniture, held]);
   const mood: Mood = memory ? 'memory' : evening !== 'off' ? 'night' : 'day';
   const [room, setRoom] = useState<string | undefined>();
   const [near, setNear] = useState(false);
@@ -316,7 +364,7 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
     // Aim a little behind the middle, so the furniture along the back walls is in the picture too.
     go({ ...toward(toX(r.x + r.w / 2), toZ(r.y + r.h / 2), -0.42), zoom: Math.min(2.8, wide / Math.hypot(r.w * S, r.h * S)) });
   };
-  const whole = () => { setRoom(undefined); go({ x: 0, z: 0, zoom: 1 }); onClear?.(); };
+  const whole = () => { setRoom(undefined); go({ x: 0, z: 0, zoom: 1 }); if (!arranging) onClear?.(); };
   const zoomBy = (f: number) => { const zoom = Math.min(ZOOM_MAX, Math.max(1, goal.current.zoom * f)); if (zoom === 1) whole(); else go({ zoom }); };
 
   const height = (i: Pick<Item, 'kept'>) => keptIn(furniture, i)?.slot.h ?? 0;
@@ -329,10 +377,11 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
     if (!placing && chosen) go({ ...toward(toX(chosen.x), toZ(chosen.y), (fill ? 0.2 : -0.1) - height(chosen)), zoom: Math.max(CLOSE[chosen.size ?? 'medium'], goal.current.zoom) });
   }, [chosen?.id, placing?.roomId]);
   useEffect(() => {
-    if (!chosenPiece) return;
+    if (!chosenPiece || holding.current) return;
+    if (arranging) { lookAtRoom(chosenPiece.roomId, 6.4); return; } // the whole room, to see where it can go
     setRoom(chosenPiece.roomId);
     go({ ...toward(toX(chosenPiece.x), toZ(chosenPiece.y), (fill ? 0.2 : -0.1) - PIECES[chosenPiece.kind].h / 2), zoom: Math.max(2.2, goal.current.zoom) });
-  }, [chosenPiece?.id]);
+  }, [chosenPiece?.id, chosenPiece?.roomId, Boolean(arranging)]);
   const [landed, setLanded] = useState(false); // the new item gets its name tag once it stands still
   useEffect(() => {
     const it = items.find((i) => i.id === dropId);
@@ -346,13 +395,14 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
   }, [dropId]);
 
   const drag = useRef({ yaw: 0, zoom: 1, gap: 0 });
-  const zoomRef = useRef(zoomBy);
+  const zoomRef = useRef(zoomBy), arrangeRef = useRef(arranging);
   zoomRef.current = zoomBy;
+  arrangeRef.current = arranging;
   const pan = useMemo(() => {
     const gap = (e: GestureResponderEvent) => { const [a, b] = e.nativeEvent.touches; return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0; };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (e, g) => gap(e) > 0 || (Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy)),
+      onMoveShouldSetPanResponder: (e, g) => !holding.current && (gap(e) > 0 || (Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy))),
       onPanResponderGrant: (e) => { drag.current = { yaw: goal.current.yaw, zoom: goal.current.zoom, gap: gap(e) }; },
       onPanResponderMove: (e, g) => {
         const apart = gap(e);
@@ -361,7 +411,7 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
           go({ zoom: Math.min(ZOOM_MAX, Math.max(1, (drag.current.zoom * apart) / drag.current.gap)) });
         } else if (!drag.current.gap) go({ yaw: drag.current.yaw + g.dx * 0.009 });
       },
-      onPanResponderRelease: () => { if (goal.current.zoom < 1.05) zoomRef.current(0.5); },
+      onPanResponderRelease: () => { if (goal.current.zoom < 1.05) zoomRef.current(0.5); arrangeRef.current?.onYaw?.(goal.current.yaw); },
       onPanResponderTerminationRequest: () => false,
     });
   }, []);
@@ -379,6 +429,53 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
     return () => el?.removeEventListener('wheel', wheel);
   }, []);
 
+  // ---------- Arranging ----------
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  // A finger on the house scrolls the page, except while a piece is chosen: then it drags the piece.
+  const dragging = Boolean(arranging && chosenPiece);
+  useEffect(() => { if (Platform.OS === 'web' && canvas.current) canvas.current.style.touchAction = dragging ? 'none' : 'pan-y'; }, [dragging, mood]);
+  const standAt = (p: Piece, x: number, y: number) => {
+    const r = rooms.find((o) => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h);
+    if (!r) return undefined;
+    if (r.id !== p.roomId && !roomTakes(r, p.kind)) return 'room' as const;
+    const by = byWall(p.kind, p.turn ?? 0, r, x, y), others = pieces.filter((o) => o.id !== p.id);
+    for (const to of [by, { x, y, turn: p.turn ?? 0 }]) { // against the wall if it fits there, otherwise as it was turned
+      const at = settle(p.kind, to.turn, r, to.x, to.y, others);
+      if (at) return { roomId: r.id, ...at, turn: to.turn };
+    }
+    return 'full' as const;
+  };
+  const putDown = (p: Piece, x: number, y: number) => {
+    const to = standAt(p, x, y);
+    if (typeof to === 'object') arranging?.onPut(to); else if (to) arranging?.onNo(to);
+  };
+  const onFloor = (e: ThreeEvent<PointerEvent>) => { const v = e.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR), new THREE.Vector3()); return v && { x: toGrid(v.x, 4), y: toGrid(v.z, 3) }; };
+  const grabOf = (p: Piece): Grab => ({
+    down: (e) => {
+      const at = onFloor(e);
+      if (!at) return;
+      e.stopPropagation();
+      (e.target as unknown as Element).setPointerCapture(e.pointerId);
+      holding.current = { id: p.id, dx: p.x - at.x, dy: p.y - at.y, from: [e.nativeEvent.clientX, e.nativeEvent.clientY], moved: false };
+    },
+    move: (e) => {
+      const h = holding.current, at = h && onFloor(e), mine = pieces.find((o) => o.id === h?.id);
+      if (!h || !at || !mine || (!h.moved && Math.hypot(e.nativeEvent.clientX - h.from[0], e.nativeEvent.clientY - h.from[1]) < 6)) return;
+      h.moved = true;
+      const to = standAt(mine, at.x + h.dx, at.y + h.dy);
+      if (typeof to === 'object') setHeld((was) => (was && was.x === to.x && was.y === to.y && was.turn === to.turn && was.roomId === to.roomId ? was : { id: mine.id, ...to }));
+    },
+    up: (e) => {
+      const h = holding.current;
+      holding.current = null;
+      if (h) (e.target as unknown as Element).releasePointerCapture(e.pointerId);
+      if (!h?.moved || !held) return;
+      const { id: _, ...to } = held;
+      if (to.roomId !== pieces.find((o) => o.id === p.id)?.roomId) lookAtRoom(to.roomId, 6.4);
+      arranging?.onPut(to).finally(() => setHeld(null)); // it stays where it was dropped until that is saved
+    },
+  });
+
   const roomNow = rooms.find((r) => r.id === room), roomName = roomNow ? pick(lang, roomNow.name, roomNow.nameJa) : '';
   const places = useRef(new Map<string, Animated.ValueXY>());
   const place = (id: string) => { let v = places.current.get(id); if (!v) places.current.set(id, v = new Animated.ValueXY({ x: -9999, y: -9999 })); return v; };
@@ -387,11 +484,11 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
       id: `r-${r.id}`, kind: 'room', text: pick(lang, r.name, r.nameJa), count: items.filter((i) => i.roomId === r.id && !hasLeft(i)).length, x: toX(r.x + r.w / 2), z: toZ(r.y + r.h / 2), h: 0, w: r.w * S, d: r.h * S, pos: place(`r-${r.id}`),
       onPress: placing ? undefined : () => { onClear?.(); lookAtRoom(r.id); },
     })),
-    ...items.filter((i) => near && !placing && (i.roomId === room || i.id === selected) && (landed || i.id !== dropId)).sort((a, b) => Number(b.id === dropId) - Number(a.id === dropId)).map((i): Tag => ({
+    ...items.filter((i) => near && !placing && !arranging && (i.roomId === room || i.id === selected) && (landed || i.id !== dropId)).sort((a, b) => Number(b.id === dropId) - Number(a.id === dropId)).map((i): Tag => ({
       id: `i-${i.id}`, kind: 'item', text: pick(lang, i.name, i.nameJa), x: toX(i.x), z: toZ(i.y), h: height(i), w: 0, d: 0, pos: place(`i-${i.id}`),
       onPress: onSelect ? () => onSelect(i.id) : undefined,
     })),
-  ], [rooms, furniture, items, near, room, selected, lang, Boolean(placing), dropId, landed]);
+  ], [rooms, furniture, items, near, room, selected, lang, Boolean(placing), Boolean(arranging), dropId, landed]);
 
   const shade = (c: string) => (mood === 'day' ? c : `#${new THREE.Color(c).multiply(new THREE.Color(mood === 'memory' ? '#8F7D66' : '#6A7491')).getHexString()}`);
   const ev = useMemo(() => eveningState(fixes, evening), [fixes, evening]);
@@ -400,6 +497,7 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
   const garden = useMemo(() => roundedSlab(9.2, 7.2, 0.8, 0.22), []);
   const sky = mood === 'memory' ? memoryColors.sky : mood === 'night' ? '#141A2B' : '#DCEBF0';
   const [x0, x1, z0, z1] = [toX(Math.min(...rooms.map((r) => r.x))), toX(Math.max(...rooms.map((r) => r.x + r.w))), toZ(Math.min(...rooms.map((r) => r.y))), toZ(Math.max(...rooms.map((r) => r.y + r.h)))];
+  const asideFor = (p: Piece) => (near && roomNow && !(arranging && p.id === piece) ? { piece: p, room: roomNow } : undefined);
   const placingAt = placing && keptIn(furniture, placing)?.slot;
   useEffect(() => { invalidate(); });
 
@@ -410,7 +508,7 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
         style={Platform.OS === 'web' ? { touchAction: 'pan-y' } : undefined}
         camera={{ position: [0, 14.6, 14.2], fov: 26 }} gl={{ preserveDrawingBuffer: true, antialias: true }}
         onPointerMissed={() => { if (!placing && !memory) onClear?.(); }}
-        onCreated={({ gl }) => { if (Platform.OS === 'web' && gl.domElement) gl.domElement.style.touchAction = 'pan-y'; }}>
+        onCreated={({ gl }) => { if (Platform.OS === 'web' && gl.domElement) { canvas.current = gl.domElement; gl.domElement.style.touchAction = dragging ? 'none' : 'pan-y'; } }}>
         <color attach="background" args={[sky]} />
         {mood === 'memory' ? <>
           <ambientLight intensity={1.1} color="#FFE2B8" /><directionalLight position={[-5, 6, 3]} intensity={1.3} color="#FFB870" />
@@ -426,7 +524,7 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
         <mesh geometry={garden} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.3, 0]} receiveShadow><meshLambertMaterial color={shade('#A9C98A')} /></mesh>
         {BUSHES.map(([x, z, r]) => <mesh key={`${x}${z}`} position={[x, r * 0.62, z]} scale={[1, 0.85, 1]} castShadow><sphereGeometry args={[r, 24, 18]} /><meshLambertMaterial color={shade('#7FA866')} /></mesh>)}
         <Box at={[(x0 + x1) / 2, -0.01, (z0 + z1) / 2]} size={[x1 - x0, 0.09, z1 - z0]} color={shade('#B98B66')} />
-        {rooms.map((r) => <RoomFloor key={r.id} room={r} tint={shade} onPress={placing ? (placing.roomId === r.id ? (x, y) => onPlace?.({ x, y }) : undefined) : near ? undefined : () => { onClear?.(); lookAtRoom(r.id); }} />)}
+        {rooms.map((r) => <RoomFloor key={r.id} room={r} tint={shade} onPress={placing ? (placing.roomId === r.id ? (x, y) => onPlace?.({ x, y }) : undefined) : arranging && chosenPiece ? (x, y) => putDown(chosenPiece, x, y) : near && !arranging ? undefined : () => { onClear?.(); lookAtRoom(r.id); }} />)}
         {rooms.map((r) => <React.Fragment key={r.id}>
           <Wall x0={toX(r.x)} x1={toX(r.x + r.w)} z0={toZ(r.y)} z1={toZ(r.y)} tint={shade} />
           <Wall x0={toX(r.x)} x1={toX(r.x)} z0={toZ(r.y)} z1={toZ(r.y + r.h)} tint={shade} />
@@ -437,8 +535,9 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
           const filling = placing?.roomId === p.roomId, free = filling ? freeSlots(p, placing.size, items) : [];
           const put = (n: number) => { const { x, y } = slotPlace(p, n); onPlace?.({ x, y, kept: { piece: p.id, slot: n } }); };
           const open = PIECES[p.kind].slots.map((slot, n) => slot.how === 'drawer' && ((filling && placing.kept?.piece === p.id && placing.kept.slot === n) || items.some((i) => i.kept?.piece === p.id && i.kept.slot === n)));
-          return <Furniture key={p.id} piece={p} open={open} aside={near && roomNow ? { piece: p, room: roomNow } : undefined} tint={shade('#FFFFFF')} line={piece === p.id ? '#E08A1E' : shade('#5B3E2B')} pads={free.filter((n) => placing?.kept?.piece !== p.id || placing.kept.slot !== n)} onPad={put}
-            onPress={placing ? (filling && free.length ? (hit) => put(free.reduce((best, n) => {
+          return <Furniture key={p.id} piece={p} open={open} aside={asideFor(p)} tint={shade('#FFFFFF')} line={piece === p.id ? '#E08A1E' : shade('#5B3E2B')} pads={free.filter((n) => placing?.kept?.piece !== p.id || placing.kept.slot !== n)} onPad={put}
+            slide={!still && held?.id !== p.id} chosen={Boolean(arranging) && piece === p.id} grab={arranging && Platform.OS === 'web' && piece === p.id ? grabOf(p) : undefined}
+            onPress={arranging ? () => { if (piece !== p.id) onPiece?.(p.id); } : placing ? (filling && free.length ? (hit) => put(free.reduce((best, n) => {
               const far = (k: number) => { const at = slotPlace(p, k); return hit.distanceTo(new THREE.Vector3(toX(at.x), FLOOR + at.h, toZ(at.y))); };
               return far(n) < far(best) ? n : best;
             })) : undefined) : () => { if (near && room === p.roomId) { if (onPiece && PIECES[p.kind].slots.length) onPiece(p.id); } else { onClear?.(); lookAtRoom(p.roomId); } }} />;
@@ -446,10 +545,10 @@ export function Home3D({ rooms, furniture = [], items, selected, onSelect, onCle
         {items.map((it) => {
           const spot = keptIn(furniture, it), at = spot?.slot, story = hasStory(it), left = hasLeft(it) && !memory;
           const faded = (colorBy === 'stories' && !story) || colorBy === 'fixes' || (placing && placing.roomId !== it.roomId);
-          return <ItemSprite key={it.id} picture={pictureFor(it)} size={it.size} x={it.x} y={it.y} h={at?.h} how={at?.how} aside={spot && near && roomNow ? { piece: spot.piece, room: roomNow } : undefined} gone={left} selected={selected === it.id} drop={dropId === it.id} still={still} glow={memory && story}
+          return <ItemSprite key={it.id} picture={pictureFor(it)} size={it.size} x={it.x} y={it.y} h={at?.h} how={at?.how} aside={spot && asideFor(spot.piece)} gone={left} selected={selected === it.id} drop={dropId === it.id} still={still} slide={Boolean(it.kept) && held?.id !== it.kept?.piece} glow={memory && story}
             tint={mood === 'memory' ? (story ? '#FFE9C2' : '#5A5148') : mood === 'night' ? '#727C9A' : faded ? '#A5A19A' : '#FFFFFF'}
             ring={mood === 'memory' ? null : selected === it.id ? '#8E401F' : mood !== 'day' || left ? null : colorBy === 'decision' ? decisionColor[it.decision].fg : colorBy === 'stories' && story ? '#E2A63B' : null}
-            onSelect={onSelect ? () => onSelect(it.id) : undefined} />;
+            onSelect={onSelect && !arranging ? () => onSelect(it.id) : undefined} />;
         })}
         {placing ? <ItemSprite picture={placing.picture} size={placing.size} x={placing.x} y={placing.y} h={placingAt?.h} how={placingAt?.how} selected ring="#245846" tint="#FFFFFF" still={still} /> : null}
         {markers.map((f) => <FixMarker key={f.id} fix={f} risk={mood === 'night' && riskIds.has(f.id)} still={still} />)}

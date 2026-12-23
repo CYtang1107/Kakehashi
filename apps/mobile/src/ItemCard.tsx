@@ -66,7 +66,7 @@ export function ItemRow({ item, home, withRoom, onPress }: { item: Item; home: H
 }
 
 // The card for a piece of furniture: everything kept on it or in it.
-export function PieceCard({ piece, home, items, onItem, onClose }: { piece: Piece; home: Home; items: Item[]; onItem: (id: string) => void; onClose: () => void }) {
+export function PieceCard({ piece, home, items, onItem, onMove, onClose }: { piece: Piece; home: Home; items: Item[]; onItem: (id: string) => void; onMove?: () => void; onClose: () => void }) {
   const { palette } = useAccessibilityPreferences();
   const { t, lang } = useI18n();
   const { pieceName } = useKept();
@@ -81,6 +81,7 @@ export function PieceCard({ piece, home, items, onItem, onClose }: { piece: Piec
         <IconButton icon="x" label={t('close')} onPress={onClose} />
       </View>
       {here.length ? here.map((i) => <ItemRow key={i.id} item={i} home={home} onPress={() => onItem(i.id)} />) : <Text style={type.body}>{t('pcEmpty')}</Text>}
+      {onMove ? <Button label={t('frMove')} icon="move" kind="secondary" onPress={onMove} /> : null}
     </View>
   );
 }

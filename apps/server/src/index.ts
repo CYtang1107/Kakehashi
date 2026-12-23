@@ -13,6 +13,7 @@ import { createCheckout, paymentsMode, readCheckout } from './payments';
 import { checkReport } from './pressure';
 import { mapPage } from './mapPage';
 import { trackPage } from './trackPage';
+import { furnitureRouter } from './furniture';
 import { forgetRemoved, itemRouter, upgradeIcons, type ItemStore } from './items';
 import { jstDate, weatherFor } from './weather';
 import { fallRouter, pendantKeys } from './fallAlert';
@@ -86,6 +87,7 @@ app.post('/api/home/:id/consent', (req, res) => {
 
 const itemStore: ItemStore = { home: findHome, items: () => db.items, removed: () => db.removed, save, saveFile: saveUpload, readFile: readUpload, dropFile: dropUpload };
 app.use(itemRouter(itemStore));
+app.use(furnitureRouter({ home: findHome, items: () => db.items, removedPieces: () => db.removedPieces, save }));
 if (forgetRemoved(itemStore)) save();
 upgradeIcons(itemStore).catch((e) => console.warn('Could not remake the item pictures:', e instanceof Error ? e.message : e));
 

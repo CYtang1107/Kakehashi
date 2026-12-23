@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Home, HomeFall, Item, PublicStory } from '@kakehashi/shared';
+import type { RemovedPiece } from './furniture';
 import type { RemovedItem } from './items';
 import { addBathAndStairs, addFurniture, demoIcon, exampleStories, seedFall, seedHome, seedItems, seedSize } from './seed';
 
@@ -14,6 +15,7 @@ interface Db {
   items: Item[];
   examples: PublicStory[]; // invented stories from other towns, so the demo globe is not empty
   removed: RemovedItem[]; // taken out by mistake or on purpose; can be brought back for a day
+  removedPieces: RemovedPiece[]; // furniture taken away; can be brought back for a day too
   fall: HomeFall[]; // kept apart from homes, which every role can read: this holds the alarms she cancelled
 }
 
@@ -27,7 +29,7 @@ for (const f of fs.existsSync(DEMO_DIR) ? fs.readdirSync(DEMO_DIR) : []) {
 }
 
 function fresh(): Db {
-  return { homes: [seedHome()], items: seedItems(), examples: exampleStories(), removed: [], fall: [seedFall()] };
+  return { homes: [seedHome()], items: seedItems(), examples: exampleStories(), removed: [], removedPieces: [], fall: [seedFall()] };
 }
 
 // Older data files from earlier versions lack newer fields; demo data is simply re-seeded.
@@ -40,6 +42,7 @@ function load(): Db {
     // Added later than the rest; no need to reset a family's data for them.
     d.fall ??= [seedFall()];
     d.removed ??= [];
+    d.removedPieces ??= [];
     for (const i of d.items) {
       i.size ??= seedSize(i.id);
       // Pixel icons became cartoon pictures. The demo items have theirs ready; the server remakes the others.
@@ -67,6 +70,7 @@ export function reset() {
   db.homes = next.homes;
   db.items = next.items;
   db.removed = [];
+  db.removedPieces = [];
   db.fall = next.fall;
   save();
 }

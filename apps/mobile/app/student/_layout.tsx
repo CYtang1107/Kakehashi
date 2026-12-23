@@ -8,6 +8,7 @@ export default function RoleTabs() {
   return <RoleGate role="student"><Tabs backBehavior="history" screenOptions={{ headerShown: false }} tabBar={props => <RoleTabBar {...props} icons={{"index":"check-square","add":"camera","wallet":"credit-card","team":"award"}} />}>
     <Tabs.Screen name="index" options={{ title: t('tabVisit') }} />
     <Tabs.Screen name="add" options={{ title: t('tabAdd') }} />
+    <Tabs.Screen name="furniture" options={{ title: t('frTitle'), href: null }} />
     <Tabs.Screen name="wallet" options={{ title: t('tabWallet') }} />
     <Tabs.Screen name="team" options={{ title: t('tabTeam') }} />
   </Tabs></RoleGate>;

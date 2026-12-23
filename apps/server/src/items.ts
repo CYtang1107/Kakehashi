@@ -194,7 +194,11 @@ export function itemRouter(store: ItemStore) {
     const list = store.removed(), k = list.findIndex((x) => x.item.id === req.params.id);
     if (k < 0) return fail(res, 404, 'This item can no longer be brought back.');
     const [{ item, index }] = list.splice(k, 1), home = store.home(item.homeId), room = home && roomIn(home, item.roomId);
-    if (item.kept && home && room && slotTaken(store.items(), item.kept.piece, item.kept.slot)) { // something else is there now
+    const was = item.kept && keptIn(home?.furniture, item);
+    if (was && !slotTaken(store.items(), was.piece.id, item.kept!.slot)) { // the furniture may have moved since
+      const { x, y } = slotPlace(was.piece, item.kept!.slot);
+      Object.assign(item, { x, y, roomId: was.piece.roomId });
+    } else if (item.kept && home && room) { // something else is there now, or the furniture is gone
       delete item.kept;
       Object.assign(item, spot(home, room, undefined, undefined));
     }

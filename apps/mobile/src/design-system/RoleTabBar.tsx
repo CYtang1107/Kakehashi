@@ -27,6 +27,8 @@ export function RoleTabBar({ state, descriptors, navigation, icons }: TabBarProp
     maxWidth: layout.wideWidth - 48, width: 'auto', alignSelf: 'stretch' }}>
     <View role="tablist" style={{ flexDirection: 'row', gap: compact ? 2 : 4, maxWidth: 1200, width: '100%', alignSelf: 'center' }}>
       {state.routes.map((route, index) => {
+        const { href, tabBarItemStyle } = descriptors[route.key].options as { href?: string | null; tabBarItemStyle?: { display?: string } };
+        if (href === null || tabBarItemStyle?.display === 'none') return null; // a page opened from another tab
         const active = state.index === index;
         const label = descriptors[route.key].options.title ?? route.name;
         return <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={label}

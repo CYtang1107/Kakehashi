@@ -7,6 +7,7 @@ import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { DECISIONS, hasLeft, pick, type Decision, type FixStatus, type Item } from '@kakehashi/shared';
 import { Button, Card, DecisionChip, Screen, ConfirmationDialog, Fold, TaskWorkspace } from '../../src/ui';
+import { ArrangeFurniture } from '../../src/ArrangeFurniture';
 import { FloorPlan } from '../../src/FloorPlan';
 import { NearbyList, NeighbourhoodMap } from '../../src/NeighbourhoodMap';
 import { Home3D, eveningState, hasStory, memoryColors, type ColorBy, type Evening } from '../../src/Home3D';
@@ -41,6 +42,7 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
   const [selected, setSelected] = useState<string | undefined>();
   const [piece, setPiece] = useState<string | undefined>(); // the furniture being looked at
   const { where } = useKept();
+  const [arranging, setArranging] = useState<{ first?: string } | null>(null);
   const [touring, setTouring] = useState(false);
   const [colorBy, setColorBy] = useState<ColorBy>('none');
   const [evening, setEvening] = useState<Evening>('off');
@@ -82,12 +84,14 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
     setSelected(memories[(i + dir + memories.length) % memories.length]?.id);
   };
 
+  const arrange = (first?: string) => { setTouring(false); setSelected(undefined); setPiece(undefined); setArranging({ first }); };
+
   const current = data?.items.find((i) => i.id === selected);
   const gone = data?.items.filter(hasLeft).length ?? 0;
   const currentPiece = data?.home.furniture?.find((p) => p.id === piece);
   const card = !data || (view !== '3d' && view !== '2d') ? null
     : current ? <ItemCard item={current} home={data.home} onOpen={() => openItem(current.id)} onClose={() => setSelected(undefined)} />
-    : currentPiece ? <PieceCard piece={currentPiece} home={data.home} items={data.items} onItem={onSelect} onClose={() => setPiece(undefined)} /> : null;
+    : currentPiece ? <PieceCard piece={currentPiece} home={data.home} items={data.items} onItem={onSelect} onMove={olderAdult ? undefined : () => arrange(currentPiece.id)} onClose={() => setPiece(undefined)} /> : null;
   const labels: Record<View3, string> = { '3d': t('view3d'), '2d': t('view2d'), memory: t('viewMemory'), map: t('viewMap') };
 
   // Large scenes have a bounded stage; household details share the page's scroll area.
@@ -115,12 +119,16 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
     sub: memory ? t('memoryLead') : view === 'map' ? t('mapLead') : t('dragToRotate'),
   } : undefined;
 
+  if (data && arranging) return (
+    <ArrangeFurniture home={data.home} items={data.items} first={arranging.first} onDone={() => setArranging(null)} />
+  );
   return (
     <Frame back={olderAdult} wide header={header}>
       {data ? <>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: compact ? 8 : 12 }}>
           <Button label={`${t('uxChangeView')} · ${labels[view]}`} icon="layers" kind="secondary" style={compact ? { paddingHorizontal: 12, flexGrow: 1 } : undefined} onPress={() => setMenu('view')} />
           {view === '3d' ? <Button label={t('uxViewOptions')} icon="sliders" kind="tertiary" style={compact ? { paddingHorizontal: 8 } : undefined} onPress={() => setMenu('options')} /> : null}
+          {!olderAdult && (view === '3d' || view === '2d') ? <Button label={t('frArrange')} icon="move" kind="tertiary" style={compact ? { paddingHorizontal: 8 } : undefined} onPress={() => arrange()} /> : null}
         </View>
         {view === 'map' ? <LiveOutingBanner /> : null}
           <Card style={{ padding: 8, backgroundColor: memory ? memoryColors.sky : colors.sheet, borderColor: memory ? memoryColors.sky : colors.line }}>

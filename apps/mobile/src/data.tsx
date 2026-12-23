@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { HomeBundle, Item } from '@kakehashi/shared';
+import type { HomeBundle, Item, Piece } from '@kakehashi/shared';
 import { api } from './api';
 
 export const HOME_ID = 'tanaka';
@@ -11,6 +11,7 @@ type Ctx = {
   refresh: () => Promise<void>;
   replaceItem: (item: Item) => void;
   removeItem: (id: string) => void;
+  setFurniture: (furniture: Piece[], items: Item[]) => void;
   toast: string | null;
   toastAction: ToastAction | null;
   showToast: (msg: string, action?: ToastAction) => void;
@@ -40,13 +41,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const removeItem = (id: string) => setData((d) => (d ? { ...d, items: d.items.filter((i) => i.id !== id) } : d));
 
+  const setFurniture = (furniture: Piece[], items: Item[]) => setData((d) => (d ? { ...d, home: { ...d.home, furniture }, items } : d));
+
   const showToast = (msg: string, action?: ToastAction) => {
     setToast(msg);
     setToastAction(action ?? null);
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 2400);
   };
 
-  return <DataCtx.Provider value={{ data, error, refresh, replaceItem, removeItem, toast, toastAction, showToast }}>{children}</DataCtx.Provider>;
+  return <DataCtx.Provider value={{ data, error, refresh, replaceItem, removeItem, setFurniture, toast, toastAction, showToast }}>{children}</DataCtx.Provider>;
 }
 
 export const useData = () => useContext(DataCtx);
