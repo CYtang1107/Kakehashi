@@ -28,7 +28,9 @@ Goal: make the house and its items clean, friendly and easy to use on a phone, a
 ## The house
 
 - One camera distance is worked out from the screen's shape, so the whole house always fits.
-- Items are pictures that face the camera, with a soft shadow. They are life-size next to the furniture: about 30 cm, 50 cm or 80 cm high for small, medium and large. A selected item gets a round badge, so a small one is still easy to see and tap.
+- Items are solid (`itemShape.ts`). The app follows the outline of the cartoon picture, gives it depth with rounded edges and wraps the picture round it; the sides take the colour next to the outline. So an item faces the way its furniture faces, has the same light and dark line, and casts a shadow. It works on any picture, old or new, and saves nothing extra.
+- A photo taken from a corner (a desk, an open box) only looks right from where it was taken. The app sees this when the outline would tip over on its lowest point, and keeps that item as a picture that faces you, with a real shadow. The photo step asks for a photo straight from the front.
+- Items are life-size next to the furniture: about 30 cm, 50 cm or 80 cm for small, medium and large. A chosen item gets a pointer that shows through furniture. While the house is coloured by her choices or stories, items are flat pictures on a round badge, so none is missed.
 - Every room has furniture (`packages/shared/furniture.ts`). Each kind lists its places: how high, whether the item stands on it, hangs in it or lies in a drawer, and the largest size that fits. A drawer with something in it is drawn open.
 - An item remembers its place (`kept: { piece, slot }`), not only a point on the floor. One place holds one item.
 - Tapping a piece of furniture lists what is kept there. Choosing an item from the list on a phone moves the camera to it.
@@ -36,7 +38,7 @@ Goal: make the house and its items clean, friendly and easy to use on a phone, a
 - The rules for where a piece fits are shared by the app and the server: inside the walls with room for its open drawer or its rug, never on another piece, back to the wall when it is put down close to one. The stairs stay clear, and only the bath takes a tub.
 - Items kept in a piece move with it. Things on the floor step aside for it. Removing a piece never removes an item.
 - While looking inside a room, tall furniture standing in front of it is hidden, whichever way the house is turned.
-- Items that have left are drawn as a pale shape with a soft line (a small shader on the same picture), and come back in full in memory mode.
+- Items that have left are drawn as a pale, see-through shape with a soft line, and come back in full in memory mode, where items with a story shine by themselves.
 - Room names show in the whole view; item names show inside a room. Names move apart when they would overlap.
 - The scene redraws only when something changes. With reduced motion, nothing bounces, sweeps or flies.
 
@@ -56,6 +58,7 @@ Goal: make the house and its items clean, friendly and easy to use on a phone, a
 ## Known limits
 
 - An item made of very different materials (a sewing machine on a dark wooden base) can lose a part, which has to be painted back by hand.
+- An item's depth is a guess from its outline, and its back is a mirrored copy of its front: one photo cannot show more.
 - Tested in a browser at phone and laptop size. Not tested as an installed iOS or Android app.
 - The rooms and walls are the example home's. The furniture can be arranged, but the floor plan cannot be changed in the app yet.
 - Furniture has one size and colour for each kind. In an installed app a piece is moved by tapping the floor or with the arrows; dragging works in a browser.

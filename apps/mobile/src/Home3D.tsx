@@ -7,15 +7,16 @@ import { BLOCK, PIECES, byWall, freeSlots, hasLeft, keptIn, pick, roomTakes, set
 import { AppText as Text } from './design-system/AppText';
 import { IconButton } from './design-system/Controls';
 import { drawPiece } from './furniture';
-import { badge, floorTexture, itemMaterial, loadPicture, roundedSlab } from './houseArt';
+import { badge, bodyMaterial, floorTexture, itemMaterial, loadPicture, roundedSlab } from './houseArt';
 import { useI18n } from './i18n';
+import { giveBody, loadOutline, type Outline } from './itemShape';
 import { pictureFor, type Picture } from './pictures';
 import { colors, decisionColor, fonts } from './theme';
 
 // A cartoon model of the home, built from the floor-plan numbers (40 grid units = 1 block, about a metre). Drag to turn it,
 // pinch, scroll or use the buttons to zoom, tap a room's name to look inside, tap an item to choose it.
-// Items are kept where she keeps them: on a shelf, in a drawer, in the wardrobe, or on the floor. They are pictures
-// that always face the camera. One that has left the house stays as a pale outline. Tap a piece of furniture to see
+// Items are kept where she keeps them: on a shelf, in a drawer, in the wardrobe, or on the floor. Each is a solid
+// shape made from its own picture. One that has left the house stays as a pale one. Tap a piece of furniture to see
 // what is kept there.
 // Memory mode re-lights the house at dusk so items with stories glow like lanterns.
 // Colour by rings each item by her choice or its story; evening light shows the house with only its night lights.
@@ -135,24 +136,45 @@ const bounce = (t: number) => { // falls, then settles with two small bounces
   return t < 0.95 ? 0.04 * (1 - ((t - 0.85) / 0.1) ** 2) : 0;
 };
 const DROP_S = 1.15;
+const noHit = () => undefined;
+const MOST_DEEP = { on: 0.18, in: 0.1, drawer: 0.08, floor: 0.16 }; // how thick an item can be where it is kept
 
-function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected, glow, tint, ring, drop, still, slide = false, aside, onSelect }: {
-  picture: Picture; size?: ItemSize; x: number; y: number; h?: number; how?: 'on' | 'in' | 'drawer'; gone?: boolean; selected?: boolean; glow?: boolean; tint: string; ring?: string | null; drop?: boolean; still?: boolean; slide?: boolean; aside?: Aside; onSelect?: () => void;
+// Marks the chosen piece or item. It shows through furniture, so what you chose is never lost behind it.
+const Pointer = ({ y, color, size = 1 }: { y: number; color: string; size?: number }) => (
+  <group position={[0, y, 0]} rotation={[Math.PI, 0, 0]} scale={size}>
+    <mesh renderOrder={8} raycast={noHit}><coneGeometry args={[0.13, 0.22, 20]} /><meshBasicMaterial color="#FFFFFF" transparent depthTest={false} depthWrite={false} /></mesh>
+    <mesh renderOrder={9} raycast={noHit}><coneGeometry args={[0.095, 0.16, 20]} /><meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} /></mesh>
+  </group>
+);
+
+// An item, made from the outline of its own picture (see itemShape.ts). It is a flat picture on a badge while the
+// house is coloured by choices or stories, and when its picture cannot be read.
+function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, turn = 0, gone, selected, glow, tint, line = '#5B3E2B', ring, mark, drop, still, slide = false, aside, onSelect }: {
+  picture: Picture; size?: ItemSize; x: number; y: number; h?: number; how?: 'on' | 'in' | 'drawer'; turn?: Turn; gone?: boolean; selected?: boolean; glow?: boolean; tint: string; line?: string; ring?: string | null; mark?: string | null; drop?: boolean; still?: boolean; slide?: boolean; aside?: Aside; onSelect?: () => void;
 }) {
-  const [map, setMap] = useState<THREE.Texture | null>(null);
+  const [map, setMap] = useState<THREE.Texture | null>(null), [outline, setOutline] = useState<Outline | null>(null);
   const root = useRef<THREE.Group>(null), body = useRef<THREE.Group>(null), pulse = useRef<THREE.Mesh>(null), born = useRef<number | null>(null);
   useEffect(() => {
     let live = true;
     loadPicture(picture.uri).then((tex) => { if (live) setMap(tex); }).catch(() => undefined);
+    loadOutline(picture.uri).then((o) => { if (live) setOutline(o); }).catch(() => { if (live) setOutline(null); }); // then it stays a flat picture
     return () => { live = false; };
   }, [picture.uri]);
-  useEffect(() => { invalidate(); }, [map]); // draw again once the picture is in place
+  useEffect(() => { invalidate(); }, [map, outline]); // draw again once the picture is in place
   useAside(root, aside);
-  useGlide(root, toX(x), FLOOR + h, toZ(y), 0, slide && !still);
+  useGlide(root, toX(x), FLOOR + h, toZ(y), (turn * Math.PI) / 2, slide && !still);
   const material = useMemo(() => itemMaterial({ gone, kept: Boolean(how) }), [gone, Boolean(how), map]);
   useEffect(() => () => material.dispose(), [material]);
   material.map = map;
   material.color.set(gone ? '#FFF6E8' : tint);
+  const skin = useMemo(() => (map ? bodyMaterial(gone) : null), [gone, map]);
+  useEffect(() => () => skin?.dispose(), [skin]);
+  if (skin) {
+    skin.map = map;
+    skin.color.set(tint);
+    skin.emissiveMap = glow ? map : null; // in memory mode an item with a story shines by itself
+    skin.emissive.set(glow ? '#C9A05E' : '#000000');
+  }
   material.depthTest = !ring; // on its badge an item shows through the furniture, so none is missed
 
   useFrame(({ clock }) => {
@@ -177,7 +199,18 @@ function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected
     if (!still && (lift || selected || glow || (drop && t < 4))) invalidate();
   });
   const big = TALL[size], wide = picture.w >= picture.h, w = wide ? big : (big * picture.w) / picture.h, tall = wide ? (big * picture.h) / picture.w : big;
+  const solid = useMemo(() => (outline ? giveBody(outline, w, tall, MOST_DEEP[how ?? 'floor'], picture.w) : null), [outline, w, tall, how, picture.w]);
+  useEffect(() => () => { solid?.body.dispose(); solid?.line.dispose(); }, [solid]);
+  const lying = how === 'drawer'; // in a drawer it leans back and looks out over the edge
+  const standing = Boolean(solid) && (lying || !outline?.angled); // a photo from a corner only looks right from where it was taken: it keeps facing you
   const round = Math.hypot(w, tall) * 1.16, touch = Math.max(round, 0.42);
+  // The place to tap is larger than the item, so neighbours overlap: the item right under the finger comes first.
+  const tap = onSelect ? (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 8 || !root.current?.visible) return;
+    e.stopPropagation();
+    const under = e.intersections.map((hit) => hit.eventObject.userData as { choose?: () => void; root?: typeof root }).find((d) => d.choose && d.root?.current?.visible);
+    (under?.choose ?? onSelect)();
+  } : undefined;
   return (
     <group ref={root}>
       {how === 'drawer' ? null : (
@@ -196,12 +229,19 @@ function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected
             <spriteMaterial map={badge(ring)} transparent depthTest={false} depthWrite={false} />
           </sprite>
         ) : null}
-        {map ? <sprite material={material} center={[0.5, 0.02] as unknown as THREE.Vector2} scale={[w, tall, 1]} renderOrder={ring ? 4 : 2} /> : null}
-        {onSelect ? ( // small things need a larger place to tap
-          <sprite name="item" scale={[touch, touch, 1]} center={[0.5, 0.5 - tall / 2 / touch] as unknown as THREE.Vector2} onClick={(e) => { if (e.delta <= 8 && root.current?.visible) { e.stopPropagation(); onSelect(); } }}>
+        {solid && !standing && !gone ? <mesh geometry={solid.body} rotation={[0, -START_YAW - (turn * Math.PI) / 2, 0]} castShadow raycast={noHit}><meshBasicMaterial colorWrite={false} depthWrite={false} /></mesh> : null}
+        {skin && solid && standing && !ring ? (
+          <group position={lying ? [0, Math.min(0.12, Math.max(0.04, 0.27 - tall * 0.85)), 0.05] : [0, 0, how === 'on' ? -solid.depth * 0.5 : 0]} rotation={lying ? [-0.55, 0, 0] : [0, 0, 0]}>
+            <mesh geometry={solid.body} material={skin} castShadow={!gone} receiveShadow renderOrder={gone ? 2 : 0} name={tap ? 'item' : undefined} userData={{ choose: onSelect, root }} onClick={tap} />
+            <mesh geometry={solid.line} renderOrder={gone ? 3 : 0}><meshBasicMaterial color={gone ? '#8F6F57' : line} side={THREE.BackSide} transparent={Boolean(gone)} opacity={gone ? 0.75 : 1} depthWrite={!gone} /></mesh>
+          </group>
+        ) : map ? <sprite material={material} center={[0.5, 0.02] as unknown as THREE.Vector2} scale={[w, tall, 1]} renderOrder={ring ? 4 : 2} /> : null}
+        {tap ? ( // small things need a larger place to tap
+          <sprite name="item" scale={[touch, touch, 1]} center={[0.5, 0.5 - tall / 2 / touch] as unknown as THREE.Vector2} onClick={tap}>
             <spriteMaterial transparent opacity={0} depthWrite={false} depthTest={false} />
           </sprite>
         ) : null}
+        {mark ? <Pointer y={(lying ? 0.34 : tall) + 0.2} color={mark} size={0.8} /> : null}
         {glow && selected ? <pointLight color={memoryColors.glow} intensity={2.6} distance={2.6} position={[0, 0.6, 0.3]} /> : null}
       </group>
     </group>
@@ -210,7 +250,6 @@ function ItemSprite({ picture, size = 'medium', x, y, h = 0, how, gone, selected
 
 // ---------- Furniture ----------
 // While an item is being placed, each place that is free and big enough shows a plus.
-const noHit = () => undefined;
 interface Grab { down: (e: ThreeEvent<PointerEvent>) => void; move: (e: ThreeEvent<PointerEvent>) => void; up: (e: ThreeEvent<PointerEvent>) => void }
 function Furniture({ piece, open, tint, line, aside, onPress, pads, onPad, slide = false, chosen, grab }: { piece: Piece; open: boolean[]; tint: string; line: string; aside?: Aside; onPress?: (at: THREE.Vector3) => void; pads?: number[]; onPad?: (slot: number) => void; slide?: boolean; chosen?: boolean; grab?: Grab }) {
   const drawn = useMemo(() => drawPiece(piece.kind, open), [piece.kind, open.join()]);
@@ -226,10 +265,7 @@ function Furniture({ piece, open, tint, line, aside, onPress, pads, onPad, slide
       } : undefined}><meshLambertMaterial vertexColors color={tint} /></mesh>
       <mesh geometry={drawn.line}><meshBasicMaterial color={line} side={THREE.BackSide} /></mesh>
       {chosen ? <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}><planeGeometry args={[w + 0.2, d + 0.2]} /><meshBasicMaterial color="#F2A93B" transparent opacity={0.6} depthWrite={false} /></mesh> : null}
-      {chosen ? <group name="pointer" position={[0, h + 0.26, 0]} rotation={[Math.PI, 0, 0]}>{/* shows through other furniture, so the chosen piece is never lost behind it */}
-        <mesh renderOrder={8} raycast={noHit}><coneGeometry args={[0.13, 0.22, 20]} /><meshBasicMaterial color="#FFFFFF" transparent depthTest={false} depthWrite={false} /></mesh>
-        <mesh renderOrder={9} raycast={noHit}><coneGeometry args={[0.095, 0.16, 20]} /><meshBasicMaterial color="#E08A1E" transparent depthTest={false} depthWrite={false} /></mesh>
-      </group> : null}
+      {chosen ? <Pointer y={h + 0.26} color="#E08A1E" /> : null}
       {grab ? ( // its whole outline can be taken hold of, not only the thin legs of a table
         <mesh name="grab" visible={false} position={[0, h / 2, 0]} onPointerDown={grab.down} onPointerMove={grab.move} onPointerUp={grab.up} onPointerCancel={grab.up} onClick={(e) => { if (e.delta <= 8) e.stopPropagation(); }}><boxGeometry args={[w + 0.08, h + 0.05, d + 0.08]} /><meshBasicMaterial /></mesh>
       ) : null}
@@ -545,12 +581,14 @@ export function Home3D({ rooms, furniture: pieces = [], items: things, selected,
         {items.map((it) => {
           const spot = keptIn(furniture, it), at = spot?.slot, story = hasStory(it), left = hasLeft(it) && !memory;
           const faded = (colorBy === 'stories' && !story) || colorBy === 'fixes' || (placing && placing.roomId !== it.roomId);
-          return <ItemSprite key={it.id} picture={pictureFor(it)} size={it.size} x={it.x} y={it.y} h={at?.h} how={at?.how} aside={spot && asideFor(spot.piece)} gone={left} selected={selected === it.id} drop={dropId === it.id} still={still} slide={Boolean(it.kept) && held?.id !== it.kept?.piece} glow={memory && story}
+          return <ItemSprite key={it.id} picture={pictureFor(it)} size={it.size} x={it.x} y={it.y} h={at?.h} how={at?.how} turn={spot?.piece.turn} aside={spot && asideFor(spot.piece)} gone={left} selected={selected === it.id} drop={dropId === it.id} still={still} slide={Boolean(it.kept) && held?.id !== it.kept?.piece} glow={memory && story}
             tint={mood === 'memory' ? (story ? '#FFE9C2' : '#5A5148') : mood === 'night' ? '#727C9A' : faded ? '#A5A19A' : '#FFFFFF'}
-            ring={mood === 'memory' ? null : selected === it.id ? '#8E401F' : mood !== 'day' || left ? null : colorBy === 'decision' ? decisionColor[it.decision].fg : colorBy === 'stories' && story ? '#E2A63B' : null}
+            line={shade('#5B3E2B')}
+            mark={selected === it.id && mood !== 'memory' ? '#8E401F' : null}
+            ring={mood === 'memory' || selected === it.id ? null : mood !== 'day' || left ? null : colorBy === 'decision' ? decisionColor[it.decision].fg : colorBy === 'stories' && story ? '#E2A63B' : null}
             onSelect={onSelect && !arranging ? () => onSelect(it.id) : undefined} />;
         })}
-        {placing ? <ItemSprite picture={placing.picture} size={placing.size} x={placing.x} y={placing.y} h={placingAt?.h} how={placingAt?.how} selected ring="#245846" tint="#FFFFFF" still={still} /> : null}
+        {placing ? <ItemSprite picture={placing.picture} size={placing.size} x={placing.x} y={placing.y} h={placingAt?.h} how={placingAt?.how} turn={placing && keptIn(furniture, placing)?.piece.turn} selected mark="#245846" tint="#FFFFFF" still={still} /> : null}
         {markers.map((f) => <FixMarker key={f.id} fix={f} risk={mood === 'night' && riskIds.has(f.id)} still={still} />)}
         {mood === 'night' ? ev.lights.map((f) => <NightLight key={f.id} fix={f} />) : null}
       </Canvas>

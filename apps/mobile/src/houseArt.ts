@@ -120,3 +120,18 @@ export function itemMaterial({ gone, kept }: { gone?: boolean; kept?: boolean })
   material.customProgramCacheKey = () => `item ${gone ? 'gone' : ''} ${kept ? 'kept' : ''}`;
   return material;
 }
+
+// The same for an item with a body: lit like the furniture, or pale once it has left.
+export function bodyMaterial(gone?: boolean): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ transparent: Boolean(gone) });
+  material.onBeforeCompile = (shader) => { // the sides are painted with a blurred copy of the picture, so they are plain and not striped
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float side; varying float vSide;\nvoid main() { vSide = side;');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vSide;\nvoid main() {').replace('#include <map_fragment>', `
+      vec4 sharpOne = texture2D(map, vMapUv), softOne = texture2D(map, vMapUv, 3.5);
+      vec3 paint = mix(sharpOne.rgb, softOne.rgb / max(softOne.a, 0.3), smoothstep(0.35, 0.9, vSide));
+      ${gone ? `float light = smoothstep(0.08, 0.6, dot(paint, vec3(0.3, 0.6, 0.1)));
+      diffuseColor = vec4(mix(vec3(0.6, 0.47, 0.37), vec3(0.95, 0.92, 0.86), light), 0.6);` : 'diffuseColor.rgb *= paint;'}`);
+  };
+  material.customProgramCacheKey = () => `body ${gone ? 'gone' : ''}`;
+  return material;
+}
