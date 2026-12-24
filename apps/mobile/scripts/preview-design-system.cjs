@@ -136,6 +136,7 @@ http.createServer(async (request, response) => {
       area: 'Niigata', areaJa: '新潟市', checkedAt: new Date().toISOString(), source: weatherMode,
       alerts: weatherMode === 'demo' ? [{ code: '06', name: 'Heavy rain', nameJa: '大雨', kind: 'rain', callHer: true }] : [], callNeeded: weatherMode === 'demo',
     });
+    if (url.pathname.endsWith('/fall-alert')) return json(response, 200, shared.fallView(shared.newFall('tanaka', ['pendant-001']), url.searchParams.get('role'), Date.now()));
     if (url.pathname === '/api/stories') return json(response, 200, seed.exampleStories().map(story => ({ ...story, photos: [] })));
     if (url.pathname.endsWith('/wallet')) {
       const student = home.students.find(student => student.id === url.pathname.split('/').at(-2));

@@ -34,12 +34,14 @@ export function SaferHomeCard({ mode, roomId }: { mode: 'family' | 'student' | '
   const { data, refresh, showToast } = useData();
   const { t, lang } = useI18n();
   const [kind, setKind] = useState<FixKind>('handrail');
+  const [picked, setPicked] = useState<string | null>(null);
   const [amount, setAmount] = useState('1');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!data) return null;
   const { home } = data;
+  const place = picked ?? roomId ?? home.rooms[0].id; // today's room, until they choose another
   const est = safetyEstimate(home.safety);
   const roomName = (id: string) => {
     const r = home.rooms.find((x) => x.id === id);
@@ -53,7 +55,7 @@ export function SaferHomeCard({ mode, roomId }: { mode: 'family' | 'student' | '
     finally { setBusy(null); }
   };
 
-  const add = () => run('add', () => api.addFix(home.id, { roomId: roomId ?? home.rooms[0].id, kind, amount: Number(amount), note: note.trim() || undefined }), t('saved'))
+  const add = () => run('add', () => api.addFix(home.id, { roomId: place, kind, amount: Number(amount), note: note.trim() || undefined }), t('saved'))
     .then(ok => { if (ok) { setNote(''); setAmount('1'); } });
 
   return (
@@ -99,22 +101,33 @@ export function SaferHomeCard({ mode, roomId }: { mode: 'family' | 'student' | '
 
       {mode === 'student' ? (
         <View style={{ gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {FIX_KINDS.map((k) => (
-              <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: kind === k }} aria-checked={kind === k} onPress={() => setKind(k)}
-                style={{ minHeight: 56, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: kind === k ? colors.ai : colors.line, backgroundColor: kind === k ? colors.aiTint : colors.sheet }}>
-                <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: kind === k ? colors.ai : colors.ink }}>{t(`fix_${k}`)}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <Choices label={t('fixWhere')} value={place} onChange={setPicked} options={home.rooms.map((r) => [r.id, pick(lang, r.name, r.nameJa)])} />
+          <Choices label={t('fixWhat')} value={kind} onChange={setKind} options={FIX_KINDS.map((k) => [k, t(`fix_${k}`)])} />
           <Field label={t('amountLabel')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
           <Field label={t('fixNote')} value={note} onChangeText={setNote} />
-          <Text style={type.caption}>{yen(fixCost({ kind, amount: Number(amount) || 0 }))} · {roomName(roomId ?? home.rooms[0].id)}</Text>
+          <Text style={type.caption}>{yen(fixCost({ kind, amount: Number(amount) || 0 }))} · {roomName(place)}</Text>
           <Button label={t('addFix')} icon="plus" busy={busy === 'add'} disabled={!(Number(amount) > 0)} onPress={add} />
         </View>
       ) : null}
       {error ? <StatusBanner tone="error" title={error} /> : null}
     </Card>
+  );
+}
+
+function Choices<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const { palette: colors } = useAccessibilityPreferences();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ gap: 8 }}>
+      <Text style={type.bodyBold}>{label}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {options.map(([v, name]) => (
+          <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: value === v }} aria-checked={value === v} onPress={() => onChange(v)}
+            style={{ minHeight: 56, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: value === v ? colors.ai : colors.line, backgroundColor: value === v ? colors.aiTint : colors.sheet }}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: value === v ? colors.ai : colors.ink }}>{name}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
   );
 }
 

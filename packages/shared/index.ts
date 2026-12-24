@@ -16,7 +16,8 @@ export interface Wish {
   at: string;
 }
 
-export type RoomStatus = 'sorted' | 'now' | 'later';
+// safety: the bath and stairs. Nothing to sort there, only to make safer.
+export type RoomStatus = 'sorted' | 'now' | 'later' | 'safety';
 
 // Rooms are laid out on a 320 x 240 floor-plan grid; the 3D view scales the same numbers.
 export interface Room {
@@ -339,6 +340,18 @@ export interface SafetyFix {
   status: FixStatus;
   x: number; // floor-plan position
   y: number;
+}
+// Where a new marker goes in a room: the place on a small grid furthest from the markers already there.
+// The grid keeps clear of the walls and the room's name.
+export function freeSpot(room: Room, taken: { x: number; y: number }[]): { x: number; y: number } {
+  const along = (from: number, to: number) => {
+    const steps = Math.floor((to - from) / 16);
+    return Array.from({ length: steps + 1 }, (_, i) => Math.round(from + (steps ? (i * (to - from)) / steps : 0)));
+  };
+  const spots = along(room.y + 26, room.y + room.h - 12).reverse()
+    .flatMap((y) => along(room.x + 14, room.x + room.w - 14).map((x) => ({ x, y })));
+  const clear = (p: { x: number; y: number }) => Math.min(...taken.map((o) => Math.hypot(o.x - p.x, o.y - p.y)));
+  return spots.reduce((best, p) => (clear(p) > clear(best) ? p : best));
 }
 // Care-insurance home modification (介護保険の住宅改修): usually up to ¥200,000 of eligible work per person,
 // with insurance paying most of it (often 90%). Actual coverage depends on care level and income.
@@ -674,3 +687,5 @@ export interface ItemIcon {
   rows: string[];
   fromId: string; // the photo it was made from ('main' = the photo the item was logged with)
 }
+
+export * from './fallAlert';

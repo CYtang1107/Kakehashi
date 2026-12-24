@@ -10,6 +10,7 @@ import { ActivitiesCard, StudentsCard } from '../../src/Community';
 import { ServicesCard } from '../../src/Services';
 import { LiveOutingBanner } from '../../src/Outing';
 import { WeatherBanner } from '../../src/Weather';
+import { FamilyFallLine } from '../../src/FallAlert';
 import { VisitThread } from '../../src/VisitThread';
 import { useI18n } from '../../src/i18n';
 import { fonts, type } from '../../src/theme';
@@ -60,6 +61,7 @@ export default function FamilyHome() {
             <Card>
               <Text variant="section">{t('hSafety')}</Text>
               <Text>{t('uxSafetySummary', { n: home.safety.length, done: home.safety.filter(f => f.status === 'done').length })}</Text>
+              <FamilyFallLine />
               <Button label={t('tabHouse')} icon="shield" kind="tertiary" onPress={() => router.push('/family/house')} />
             </Card>
             <TaskWorkspace tasks={[

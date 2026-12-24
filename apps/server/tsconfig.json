@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "../../packages/shared/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "../../packages/shared/**/*.ts"]
 }

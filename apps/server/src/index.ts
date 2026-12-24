@@ -5,9 +5,9 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import express, { type Request, type Response } from 'express';
 import cors from 'cors';
-import { STUDENT_PAY, type PayEntry, type PayKind, type Wallet, JMA_CODES, workerTake, type JobListing, type ServiceRequest, metresBetween, outingIsLive, OUTING_MAX_HOURS, type Home, type Outing, CHOICES, HELP_KINDS, SERVICE_CATALOG, isCleared, fixCost, type ServiceKind, CONDITION_PARTS, FIX_KINDS, HOUSE_STEPS, HOUSE_WISHES, type ConditionPart, type HouseStep, READINESS, WISHES, type ActivityStatus, type ReadinessStep, type Decision, type HandoverStage, type HomeBundle, type Item, type Payment, type PublicStory } from '@kakehashi/shared';
+import { STUDENT_PAY, type PayEntry, type PayKind, type Wallet, JMA_CODES, workerTake, type JobListing, type ServiceRequest, metresBetween, outingIsLive, OUTING_MAX_HOURS, type Home, type Outing, CHOICES, HELP_KINDS, SERVICE_CATALOG, isCleared, fixCost, type ServiceKind, CONDITION_PARTS, FIX_KINDS, freeSpot, HOUSE_STEPS, HOUSE_WISHES, type ConditionPart, type HouseStep, READINESS, WISHES, type ActivityStatus, type ReadinessStep, type Decision, type HandoverStage, type HomeBundle, type Item, type Payment, type PublicStory } from '@kakehashi/shared';
 import { db, findHome, findItem, reset, save, saveUpload, UPLOAD_DIR } from './db';
-import { TRACK, plans, stagePoint } from './seed';
+import { HOME_ID, TRACK, plans, stagePoint } from './seed';
 import { aiEnabled, estimateWithClaude, offlineEstimate } from './estimate';
 import { createCheckout, paymentsMode, readCheckout } from './payments';
 import { checkReport } from './pressure';
@@ -15,6 +15,7 @@ import { mapPage } from './mapPage';
 import { trackPage } from './trackPage';
 import { pixelIcon } from './pixelize';
 import { jstDate, weatherFor } from './weather';
+import { fallRouter, pendantKeys } from './fallAlert';
 
 const PORT = Number(process.env.PORT ?? 4100);
 const app = express();
@@ -88,7 +89,7 @@ app.post('/api/items', async (req, res) => {
   const home = findHome(homeId);
   if (!home) return fail(res, 404, 'Home not found.');
   const room = home.rooms.find((r) => r.id === roomId);
-  if (!room) return fail(res, 400, 'Choose a room for this item.');
+  if (!room || room.status === 'safety') return fail(res, 400, 'Choose a room for this item.');
   if (!name || typeof name !== 'string') return fail(res, 400, 'Give the item a name.');
   const itemId = id('item');
   const item: Item = {
@@ -289,13 +290,10 @@ app.post('/api/home/:id/safety', (req, res) => {
   if (!FIX_KINDS.includes(kind)) return fail(res, 400, 'Choose a kind of fix.');
   const qty = Number(amount);
   if (!(qty > 0 && qty <= 50)) return fail(res, 400, 'Enter a length, count or area between 0 and 50.');
-  // Place the marker inside the room, spread out so markers do not stack.
-  const n = home.safety.filter((f) => f.roomId === room.id).length;
   home.safety.push({
     id: id('fix'), roomId: room.id, kind, amount: Math.round(qty * 10) / 10, status: 'suggested',
     note: note ? String(note).slice(0, 300) : undefined,
-    x: Math.round(room.x + 20 + ((n * 37) % Math.max(1, room.w - 40))),
-    y: Math.round(room.y + room.h - 20 - ((n * 23) % Math.max(1, room.h - 40))),
+    ...freeSpot(room, [...home.safety, ...db.items.filter((i) => i.homeId === home.id)].filter((p) => p.roomId === room.id)),
   });
   save();
   res.status(201).json(home.safety);
@@ -453,6 +451,10 @@ app.post('/api/home/:id/weather/demo', async (req, res) => {
   save();
   res.json(await weatherFor(home));
 });
+
+// ---------- Fall alert: her pendant's events, and her circle's answers ----------
+
+app.use(fallRouter({ all: () => db.fall, save, keys: pendantKeys(process.env.PENDANT_KEYS), simulateFor: HOME_ID }));
 
 // ---------- Outing sharing: live location during an outing, with her consent ----------
 
@@ -820,6 +822,7 @@ app.post('/api/home/:id/rooms/:rid/photos', (req, res) => {
   const home = findHome(req.params.id);
   const room = home?.rooms.find((r) => r.id === req.params.rid);
   if (!home || !room) return fail(res, 404, 'Room not found.');
+  if (room.status === 'safety') return fail(res, 400, 'The bath and stairs are not photographed.');
   const { base64, mime } = req.body ?? {};
   if (!base64) return fail(res, 400, 'No photo received.');
   if (room.photos.length >= 12) return fail(res, 400, 'This room already has 12 photos.');

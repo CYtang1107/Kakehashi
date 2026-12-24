@@ -125,7 +125,7 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
               <Text style={[type.caption, { color: '#CDBFAE', paddingHorizontal: 6, paddingTop: 4 }]}>{t('memoryLegend', { n: memories.length })}</Text>
             ) : view === '2d' ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 6, paddingTop: 4 }}>
-                {([['sorted', t('legendSorted')], ['now', t('legendNow')], ['later', t('legendLater')]] as const).map(([k, label]) => (
+                {([['sorted', t('legendSorted')], ['now', t('legendNow')], ['later', t('legendLater')], ['safety', t('legendSafety')]] as const).map(([k, label]) => (
                   <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: roomColor[k], borderWidth: 1, borderColor: colors.line }} />
                     <Text style={type.caption}>{label}</Text>
