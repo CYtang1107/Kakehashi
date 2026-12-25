@@ -1,5 +1,5 @@
 // WCAG contrast check for the colour pairs the app uses. Run: npm run contrast -w apps/mobile
-import { colors, darkColors, decisionColor, getDecisionColors, highContrastColors, herColors, herDarkColors, herHighContrastColors } from '../src/theme';
+import { colors, darkColors, decisionColor, getDecisionColors, highContrastColors, herColors, herDarkColors, herHighContrastColors, houseLabel, themedText } from '../src/theme';
 
 const lum = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -83,6 +83,7 @@ for (const [mode, palette] of Object.entries({ light: colors, dark: darkColors, 
     [`${mode} disabled control`, palette.disabledText, palette.disabledSurface, 4.5],
     [`${mode} pressed destructive`, palette.danger, palette.dangerPressed, 4.5],
     [`${mode} focus on control`, palette.focus, palette.controlSurface, 3],
+    [`${mode} room name on the 3D house`, themedText(houseLabel.ink, palette), houseLabel.paper, 4.5],
   );
 }
 

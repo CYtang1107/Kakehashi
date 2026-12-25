@@ -1,20 +1,24 @@
-import React, { createContext, useContext, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { Platform, Pressable, View } from 'react-native';
+import { usePathname } from 'expo-router';
 import { FontAwesome } from '@expo/vector-icons';
 import { AppText, Button, Card, Screen, StatusBanner, AccessibleTextInput, SectionTabs } from './ui';
 import { useAccessibilityPreferences } from './design-system/preferences';
 import { control, radii, spacing } from './theme';
 import { useI18n, type Key } from './i18n';
+import { keepUser, loadUser, roleAt, type Role, type User } from './account';
 
-export type Role = 'her' | 'family' | 'student' | 'worker';
-type User = { email: string; role: Role };
 type AuthContext = { user: User | null; signIn: (email: string, password: string, role: Role) => boolean; signUp: (email: string, password: string, role: Role) => boolean; demoSignIn: (provider: 'google' | 'apple' | 'phone', role: Role) => void; signOut: () => void };
 
 const AuthCtx = createContext<AuthContext>(null as unknown as AuthContext);
 export const useAuth = () => useContext(AuthCtx);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState(() => loadUser());
+  // One sign-in opens every part of the demonstration; the role follows the part that is open.
+  const here = roleAt(usePathname());
+  if (user && here && user.role !== here) setUser({ ...user, role: here });
+  useEffect(() => keepUser(user), [user]);
   const signIn = (email: string, password: string, role: Role) => {
     if (email.trim().toLowerCase() !== 'demo@gmail.com' || password !== '12345') return false;
     setUser({ email: email.trim(), role });
@@ -101,12 +105,12 @@ export function LoginScreen({ role }: { role: Role }) {
         {method === 'email' ? <AuthMethod icon="phone" label={t('authPhone')} onPress={() => { setMethod('phone'); setError(false); }} />
           : <Button label={t('authEmailMethod')} icon="mail" kind="secondary" onPress={() => { setMethod('email'); setError(false); }} />}
       </View>
-      <AppText variant="caption">{t('authPrototype')}</AppText>
+      <AppText variant="caption">{t('authPrototype')}{Platform.OS === 'web' ? ` ${t('authRemembers')}` : ''}</AppText>
     </Card>
   </Screen>;
 }
 
 export function RoleGate({ role, children }: { role: Role; children: React.ReactNode }) {
   const { user } = useAuth();
-  return user?.role === role ? <>{children}</> : <LoginScreen role={role} />;
+  return user ? <>{children}</> : <LoginScreen role={role} />;
 }

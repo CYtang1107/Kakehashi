@@ -5,8 +5,9 @@ import { Destination } from '../../src/her/Screens';
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { DECISIONS, pick, type Decision, type FixStatus, type Item } from '@kakehashi/shared';
+import { DECISIONS, hasLeft, pick, type Decision, type FixStatus, type Item } from '@kakehashi/shared';
 import { Button, Card, DecisionChip, Screen, ConfirmationDialog, Fold, TaskWorkspace } from '../../src/ui';
+import { ArrangeFurniture } from '../../src/ArrangeFurniture';
 import { FloorPlan } from '../../src/FloorPlan';
 import { NearbyList, NeighbourhoodMap } from '../../src/NeighbourhoodMap';
 import { Home3D, eveningState, hasStory, memoryColors, type ColorBy, type Evening } from '../../src/Home3D';
@@ -17,12 +18,14 @@ import { HouseFutureCard } from '../../src/HouseFuture';
 import { TrackMap, isTrackable } from '../../src/TrackMap';
 import { LiveOutingBanner } from '../../src/Outing';
 import { PhotoCarousel } from '../../src/PhotoCarousel';
-import { PixelIcon } from '../../src/PixelIcon';
-import { spriteFor } from '../../src/pixelArt';
+import { ItemPicture } from '../../src/ItemPicture';
+import { ItemCard, ItemRow, PieceCard, useWhereNow } from '../../src/ItemCard';
+import { useKept } from '../../src/kept';
 import { useData } from '../../src/data';
 import { useI18n, type Key } from '../../src/i18n';
 import { getDecisionColors, fonts, getRoomColors, type } from '../../src/theme';
 import { useResponsiveLayout } from '../../src/design-system/useResponsiveLayout';
+import { useStageHeight } from '../../src/design-system/useStageHeight';
 
 type View3 = '3d' | '2d' | 'memory' | 'map';
 const TOUR_MS = 7000;
@@ -31,13 +34,16 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
   const { palette: colors } = useAccessibilityPreferences();
   const roomColor = getRoomColors(colors);
   const Frame = olderAdult ? HerPage : Screen;
-  const { reducedMotion } = useAccessibilityPreferences();
+  const { reducedMotion, scale } = useAccessibilityPreferences();
   const { data } = useData();
   const { t, lang } = useI18n();
   const params = useLocalSearchParams<{ view?: string }>();
   const [view, setView] = useState<View3>(params.view === 'map' ? 'map' : '3d');
   useEffect(() => { if (params.view === 'map') setView('map'); }, [params.view]);
   const [selected, setSelected] = useState<string | undefined>();
+  const [piece, setPiece] = useState<string | undefined>(); // the furniture being looked at
+  const { where } = useKept();
+  const [arranging, setArranging] = useState<{ first?: string } | null>(null);
   const [touring, setTouring] = useState(false);
   const [colorBy, setColorBy] = useState<ColorBy>('none');
   const [evening, setEvening] = useState<Evening>('off');
@@ -61,15 +67,17 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
 
   const pickView = (v: View3) => {
     setView(v);
+    setPiece(undefined);
     setTouring(false);
     setSelected(v === 'memory' ? memories[0]?.id : undefined);
   };
 
   const onSelect = (id: string) => {
     setSelected(id);
+    setPiece(undefined);
     if (memory) setTouring(false);
-    else router.push(`${olderAdult ? "/her" : ""}/item/${id}`);
   };
+  const openItem = (id: string) => router.push(`${olderAdult ? '/her' : ''}/item/${id}`);
 
   const step = (dir: 1 | -1) => {
     setTouring(false);
@@ -77,12 +85,20 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
     setSelected(memories[(i + dir + memories.length) % memories.length]?.id);
   };
 
+  const arrange = (first?: string) => { setTouring(false); setSelected(undefined); setPiece(undefined); setArranging({ first }); };
+
   const current = data?.items.find((i) => i.id === selected);
+  const gone = data?.items.filter(hasLeft).length ?? 0;
+  const currentPiece = data?.home.furniture?.find((p) => p.id === piece);
+  const card = !data || (view !== '3d' && view !== '2d') ? null
+    : current ? <ItemCard item={current} home={data.home} onOpen={() => openItem(current.id)} onClose={() => setSelected(undefined)} />
+    : currentPiece ? <PieceCard piece={currentPiece} home={data.home} items={data.items} onItem={onSelect} onMove={olderAdult ? undefined : () => arrange(currentPiece.id)} onClose={() => setPiece(undefined)} /> : null;
   const labels: Record<View3, string> = { '3d': t('view3d'), '2d': t('view2d'), memory: t('viewMemory'), map: t('viewMap') };
 
-  // Large scenes have a bounded stage; household details share the page's scroll area.
-  const { width, height, compact, sectionGap } = useResponsiveLayout();
-  const fit = width >= 760;
+  // Large scenes have a stage that is in view as a whole; household details share the page's scroll area.
+  const { width, compact, sectionGap } = useResponsiveLayout();
+  const fit = width >= 760, laptop = width >= 1000 * scale;
+  const stage = useStageHeight();
   const colourCard = (
     <View style={{ gap: Math.min(24, sectionGap) }}>
       <Segment label={t('colourBy')} value={colorBy} options={(['none', 'decision', 'stories', 'fixes'] as const).map((v) => [v, t(`colour_${v}`)])}
@@ -99,30 +115,43 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
       <View style={{ flex: compact ? undefined : 1 }}><Button label={t('next')} kind="secondary" icon="chevron-right" onPress={() => step(1)} /></View>
     </View>
   );
+  const viewButtons = (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: compact ? 8 : 12 }}>
+      <Button label={`${t('uxChangeView')} · ${labels[view]}`} icon="layers" kind="secondary" style={compact ? { paddingHorizontal: 12, flexGrow: 1 } : undefined} onPress={() => setMenu('view')} />
+      {view === '3d' ? <Button label={t('uxViewOptions')} icon="sliders" kind="tertiary" style={compact ? { paddingHorizontal: 8 } : undefined} onPress={() => setMenu('options')} /> : null}
+      {!olderAdult && (view === '3d' || view === '2d') ? <Button label={t('frArrange')} icon="move" kind="tertiary" style={compact ? { paddingHorizontal: 8 } : undefined} onPress={() => arrange()} /> : null}
+    </View>
+  );
   const header = data ? {
     eyebrow: memory ? t('memoryHouse') : t('tabHouse'),
     title: lang === 'ja' && data.home.seniorNameJa ? `${data.home.seniorNameJa.split(' ')[1]}さん · ${pick(lang, data.home.town, data.home.townJa)}` : `${data.home.seniorName.split(' ')[0]} · ${data.home.town}`,
     sub: memory ? t('memoryLead') : view === 'map' ? t('mapLead') : t('dragToRotate'),
+    trailing: laptop ? viewButtons : undefined,
   } : undefined;
 
+  if (data && arranging) return (
+    <ArrangeFurniture home={data.home} items={data.items} first={arranging.first} onDone={() => setArranging(null)} />
+  );
   return (
-    <Frame back={olderAdult} wide header={header}>
+    <Frame back={olderAdult} wide="always" header={header}>
       {data ? <>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
-          <Button label={`${t('uxChangeView')} · ${labels[view]}`} icon="layers" kind="secondary" onPress={() => setMenu('view')} />
-          {view === '3d' ? <Button label={t('uxViewOptions')} icon="sliders" kind="tertiary" onPress={() => setMenu('options')} /> : null}
-        </View>
+        {laptop ? null : viewButtons}
         {view === 'map' ? <LiveOutingBanner /> : null}
           <Card style={{ padding: 8, backgroundColor: memory ? memoryColors.sky : colors.sheet, borderColor: memory ? memoryColors.sky : colors.line }}>
-            <View style={fit ? { height: Math.min(640, height * 0.62) - 16 } : undefined}>
+            <View ref={stage.ref} style={fit ? { height: stage.height } : undefined}>
             {view === 'map'
               ? <NeighbourhoodMap homeId={data.home.id} focus={focus} fill={fit} />
               : view === '2d'
-              ? <FloorPlan rooms={data.home.rooms} items={data.items} selected={selected} onSelect={onSelect} fixes={data.home.safety} fill={fit} />
-              : <Home3D rooms={data.home.rooms} items={data.items} selected={selected} onSelect={onSelect} memory={memory} fixes={data.home.safety} colorBy={colorBy} evening={evening} fill={fit} />}
+              ? <FloorPlan rooms={data.home.rooms} furniture={data.home.furniture} items={data.items} selected={selected} onSelect={onSelect} fixes={data.home.safety} fill={fit} />
+              : <Home3D rooms={data.home.rooms} furniture={data.home.furniture} items={data.items} selected={selected} onSelect={onSelect} onClear={memory ? undefined : () => { setSelected(undefined); setPiece(undefined); }}
+                  piece={piece} onPiece={memory ? undefined : (id) => { setSelected(undefined); setPiece(id); }} memory={memory} fixes={data.home.safety} colorBy={colorBy} evening={evening} fill={fit} />}
+            {fit && card ? <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, bottom: 12, width: 380, maxWidth: '60%' }}>{card}</View> : null}
             </View>
+            {!fit && card ? <View style={{ paddingTop: 8 }}>{card}</View> : null}
             {memory ? (
               <Text style={[type.caption, { color: '#CDBFAE', paddingHorizontal: 6, paddingTop: 4 }]}>{t('memoryLegend', { n: memories.length })}</Text>
+            ) : view === '3d' ? (
+              <Text style={[type.caption, { paddingHorizontal: 6, paddingTop: 6 }]}>{t('icShow', { n: data.items.length - gone })}{gone ? `   ${t('icGone', { n: gone })}` : ''}</Text>
             ) : view === '2d' ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingHorizontal: 6, paddingTop: 4 }}>
                 {([['sorted', t('legendSorted')], ['now', t('legendNow')], ['later', t('legendLater')], ['safety', t('legendSafety')]] as const).map(([k, label]) => (
@@ -148,12 +177,12 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
               {data.items.map((it) => {
                 const room = data.home.rooms.find((r) => r.id === it.roomId);
                 return (
-                  <Pressable key={it.id} accessibilityRole="button" onPress={() => onSelect(it.id)}
+                  <Pressable key={it.id} accessibilityRole="button" onPress={() => openItem(it.id)}
                     style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, minHeight: 64, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.sheet }}>
-                    <PixelIcon sprite={spriteFor(it)} />
+                    <ItemPicture item={it} faded={hasLeft(it)} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={type.bodyBold}>{lang === 'ja' && it.nameJa ? it.nameJa : it.name}</Text>
-                      <Text style={type.caption}>{room ? (lang === 'ja' ? room.nameJa : room.name) : ''}{it.wish ? ` · ${t('yourWish')}: ${t(`wish_${it.wish.kind.replace(/-/g, '_')}` as Key)}` : ''}</Text>
+                      <Text style={type.caption}>{room ? (lang === 'ja' ? room.nameJa : room.name) : ''}{hasLeft(it) ? '' : ` · ${where(data.home, it)}`}{it.wish ? ` · ${t('yourWish')}: ${t(`wish_${it.wish.kind.replace(/-/g, '_')}` as Key)}` : ''}</Text>
                     </View>
                     <DecisionChip decision={it.decision} />
                   </Pressable>
@@ -166,8 +195,8 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
           ]} />
         </Fold>
         <ConfirmationDialog visible={menu !== null} title={t(menu === 'items' ? 'items' : menu === 'options' ? 'uxViewOptions' : 'uxChangeView')} onCancel={() => setMenu(null)}>
-          {menu === 'items' ? data.items.map(item => <Button key={item.id} label={pick(lang, item.name, item.nameJa)} kind="secondary"
-            onPress={() => { setMenu(null); onSelect(item.id); }} />) :
+          {menu === 'items' ? data.items.map(item => <ItemRow key={item.id} item={item} home={data.home} withRoom
+            onPress={() => { setMenu(null); if (view === '3d' || view === '2d') onSelect(item.id); else openItem(item.id); }} />) :
           menu === 'view' ? (['3d', '2d', 'memory', 'map'] as const).map(v => <Button key={v} label={labels[v]} kind="secondary" selected={view === v}
             onPress={() => { pickView(v); setMenu(null); }} />) : colourCard}
         </ConfirmationDialog>
@@ -180,19 +209,12 @@ export default function House({ olderAdult = false }: { olderAdult?: boolean }) 
 function MemoryCard({ item, rooms }: { item: Item; rooms: { id: string; name: string; nameJa: string }[] }) {
   const { t, lang } = useI18n();
   const room = rooms.find((r) => r.id === item.roomId);
-  const last = item.journey.at(-1);
-  const now = !last || last.stage === 'home' || item.decision === 'keep'
-    ? t('stillHome')
-    : last.stage === 'recycler' || last.stage === 'collected'
-      ? t('nowRecycled')
-      : last.stage === 'delivered'
-        ? t('nowWith', { who: item.thanks.at(-1)?.from ?? last.by })
-        : item.delivery ? t('onItsWayWith', { who: item.delivery.by }) : t('onItsWay');
+  const now = useWhereNow()(item);
   const thanks = item.thanks.at(-1);
   return (
     <View style={{ borderRadius: 16, padding: 16, gap: 10, backgroundColor: '#2A241E', borderWidth: 1, borderColor: '#4A3F33' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <PixelIcon sprite={spriteFor(item)} size={46} />
+        <ItemPicture item={item} size={60} />
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: fonts.display, fontSize: 20, color: '#F5EBDD' }}>{lang === 'ja' && item.nameJa ? item.nameJa : item.name}</Text>
           <Text style={{ fontFamily: fonts.medium, fontSize: 17, color: '#CDBFAE' }}>{room ? (lang === 'ja' ? room.nameJa : room.name) : ''}{item.year ? ` · ${item.year}` : ''}</Text>

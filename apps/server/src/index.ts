@@ -5,16 +5,17 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import express, { type Request, type Response } from 'express';
 import cors from 'cors';
-import { STUDENT_PAY, type PayEntry, type PayKind, type Wallet, JMA_CODES, workerTake, type JobListing, type ServiceRequest, metresBetween, outingIsLive, OUTING_MAX_HOURS, type Home, type Outing, CHOICES, HELP_KINDS, SERVICE_CATALOG, isCleared, fixCost, type ServiceKind, CONDITION_PARTS, FIX_KINDS, freeSpot, HOUSE_STEPS, HOUSE_WISHES, type ConditionPart, type HouseStep, READINESS, WISHES, type ActivityStatus, type ReadinessStep, type Decision, type HandoverStage, type HomeBundle, type Item, type Payment, type PublicStory } from '@kakehashi/shared';
-import { db, findHome, findItem, reset, save, saveUpload, UPLOAD_DIR } from './db';
+import { STUDENT_PAY, addDays, householdDay, isComing, upcoming, type PayEntry, type PayKind, type Wallet, JMA_CODES, workerTake, type JobListing, type ServiceRequest, metresBetween, outingIsLive, OUTING_MAX_HOURS, type Home, type Outing, CHOICES, HELP_KINDS, SERVICE_CATALOG, isCleared, fixCost, type ServiceKind, CONDITION_PARTS, FIX_KINDS, freeSpot, HOUSE_STEPS, HOUSE_WISHES, type ConditionPart, type HouseStep, READINESS, WISHES, type ActivityStatus, type ReadinessStep, type Decision, type HandoverStage, type HomeBundle, type Item, type Payment, type PublicStory } from '@kakehashi/shared';
+import { db, dropUpload, findHome, findItem, keepToday, readUpload, reset, save, saveUpload, UPLOAD_DIR } from './db';
 import { HOME_ID, TRACK, plans, stagePoint } from './seed';
 import { aiEnabled, estimateWithClaude, offlineEstimate } from './estimate';
 import { createCheckout, paymentsMode, readCheckout } from './payments';
 import { checkReport } from './pressure';
 import { mapPage } from './mapPage';
 import { trackPage } from './trackPage';
-import { pixelIcon } from './pixelize';
-import { jstDate, weatherFor } from './weather';
+import { furnitureRouter } from './furniture';
+import { forgetRemoved, itemRouter, upgradeIcons, type ItemStore } from './items';
+import { weatherFor } from './weather';
 import { fallRouter, pendantKeys } from './fallAlert';
 
 const PORT = Number(process.env.PORT ?? 4100);
@@ -22,6 +23,8 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 app.use('/files', express.static(UPLOAD_DIR, { maxAge: '1h' }));
+// A server left running overnight moves the example on to the new day.
+app.use((_req, _res, next) => { keepToday(); next(); });
 
 const now = () => new Date().toISOString();
 const id = (p: string) => `${p}-${crypto.randomBytes(4).toString('hex')}`;
@@ -38,11 +41,7 @@ function seniorProceeds(homeId: string) {
 }
 
 // Items she agrees to let go stay home until the next planned visit, so she can change her mind.
-function nextVisitDate(homeId: string) {
-  const home = findHome(homeId);
-  const today = new Date().toISOString().slice(0, 10);
-  return home?.visits.filter((v) => v.status === 'planned' && v.date >= today).map((v) => v.date).sort()[0];
-}
+const nextVisitDate = (homeId: string) => upcoming(findHome(homeId)?.visits ?? [], 'planned')[0]?.date;
 
 function bundle(homeId: string): HomeBundle | null {
   const home = findHome(homeId);
@@ -84,30 +83,11 @@ app.post('/api/home/:id/consent', (req, res) => {
   res.json(home.consent);
 });
 
-app.post('/api/items', async (req, res) => {
-  const { homeId, roomId, name, nameJa, photo, estimate } = req.body ?? {};
-  const home = findHome(homeId);
-  if (!home) return fail(res, 404, 'Home not found.');
-  const room = home.rooms.find((r) => r.id === roomId);
-  if (!room || room.status === 'safety') return fail(res, 400, 'Choose a room for this item.');
-  if (!name || typeof name !== 'string') return fail(res, 400, 'Give the item a name.');
-  const itemId = id('item');
-  const item: Item = {
-    id: itemId, homeId, roomId, name: name.trim().slice(0, 80), nameJa: nameJa?.trim() || undefined,
-    glyph: name.trim().slice(0, 1).toUpperCase(), decision: 'open', estimate,
-    x: Math.round(room.x + 16 + Math.random() * (room.w - 32)),
-    y: Math.round(room.y + 24 + Math.random() * (room.h - 40)),
-    journey: [{ at: now(), stage: 'home', by: home.seniorName, note: 'Logged on a visit' }],
-    thanks: [],
-  };
-  if (photo?.base64) {
-    item.photoUrl = saveUpload(itemId, photo.base64, photo.mime ?? 'image/jpeg');
-    await setIconFrom(item, { id: 'main', url: item.photoUrl }).catch(() => undefined);
-  }
-  db.items.push(item);
-  save();
-  res.status(201).json(item);
-});
+const itemStore: ItemStore = { home: findHome, items: () => db.items, removed: () => db.removed, save, saveFile: saveUpload, readFile: readUpload, dropFile: dropUpload };
+app.use(itemRouter(itemStore));
+app.use(furnitureRouter({ home: findHome, items: () => db.items, removedPieces: () => db.removedPieces, save }));
+if (forgetRemoved(itemStore)) save();
+upgradeIcons(itemStore).catch((e) => console.warn('Could not remake the item pictures:', e instanceof Error ? e.message : e));
 
 app.patch('/api/items/:id', (req, res) => {
   const item = findItem(req.params.id);
@@ -158,46 +138,11 @@ app.post('/api/items/:id/handover', (req, res) => {
   const { stage, by, note } = req.body ?? {};
   if (!STAGES.includes(stage)) return fail(res, 400, 'Unknown handover stage.');
   if (!by) return fail(res, 400, 'Say who received the item.');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = householdDay();
   if (item.holdUntil && today < item.holdUntil) return fail(res, 409, `This item stays at home until ${item.holdUntil}, in case she changes her mind.`);
   const pt = stage === 'delivered' && item.delivery ? item.delivery.to : stagePoint(stage);
   item.journey.push({ at: now(), stage, by: String(by).slice(0, 80), note: note ? String(note).slice(0, 200) : undefined, pt });
   if (stage === 'delivered') delete item.delivery;
-  save();
-  res.json(item);
-});
-
-// Add a photo to an item's album (students). Illustrations are labelled in the app; photos are never public.
-app.post('/api/items/:id/photos', async (req, res) => {
-  const item = findItem(req.params.id);
-  if (!item) return fail(res, 404, 'Item not found.');
-  const { base64, mime, kind, caption, by } = req.body ?? {};
-  if (!['photo', 'old-photo', 'illustration'].includes(kind)) return fail(res, 400, 'Say what kind of picture this is.');
-  if (!base64 || !String(mime ?? '').startsWith('image/')) return fail(res, 400, 'Choose a picture.');
-  if (String(base64).length > 12_000_000) return fail(res, 413, 'That picture is too large.');
-  const photos = (item.photos ??= []);
-  if (photos.length >= 12) return fail(res, 400, 'An item can have up to 12 pictures.');
-  const url = saveUpload(item.id, String(base64), String(mime));
-  photos.push({ id: id('ph'), url, kind, caption: caption ? String(caption).trim().slice(0, 140) : undefined, by: String(by || 'Student').slice(0, 40), at: now() });
-  if (kind === 'photo' && !item.icon) await setIconFrom(item, photos.at(-1)!).catch(() => undefined);
-  save();
-  res.status(201).json(item);
-});
-
-// The item's icon from one of its real photos (or back to the drawn icon with reset).
-async function setIconFrom(item: Item, photo: { id: string; url: string }) {
-  item.icon = await pixelIcon(fs.readFileSync(path.join(UPLOAD_DIR, path.basename(photo.url))), photo.id);
-}
-app.post('/api/items/:id/icon', async (req, res) => {
-  const item = findItem(req.params.id);
-  if (!item) return fail(res, 404, 'Item not found.');
-  if (req.body?.reset) { delete item.icon; save(); return res.json(item); }
-  const all = [...(item.photoUrl ? [{ id: 'main', url: item.photoUrl, kind: 'photo' }] : []), ...(item.photos ?? [])];
-  const photo = all.find((p) => p.id === req.body?.photoId) ?? all.find((p) => p.kind === 'photo');
-  if (!photo) return fail(res, 400, 'Add a photo of the item first.');
-  if (photo.kind !== 'photo') return fail(res, 400, 'Make the icon from a photo of the item itself.');
-  try { await setIconFrom(item, photo); }
-  catch { return fail(res, 422, 'Could not read that picture.'); }
   save();
   res.json(item);
 });
@@ -207,7 +152,7 @@ app.post('/api/items/:id/delivery', (req, res) => {
   const item = findItem(req.params.id);
   if (!item) return fail(res, 404, 'Item not found.');
   if (!['pass', 'family'].includes(item.decision)) return fail(res, 409, 'Only an item she chose to pass on can be delivered.');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = householdDay();
   if (item.holdUntil && today < item.holdUntil) return fail(res, 409, `This item stays at home until ${item.holdUntil}, in case she changes her mind.`);
   if (item.journey.some((j) => j.stage === 'delivered')) return fail(res, 409, 'This item has already been delivered.');
   const by = String(req.body?.by ?? '').trim();
@@ -293,7 +238,7 @@ app.post('/api/home/:id/safety', (req, res) => {
   home.safety.push({
     id: id('fix'), roomId: room.id, kind, amount: Math.round(qty * 10) / 10, status: 'suggested',
     note: note ? String(note).slice(0, 300) : undefined,
-    ...freeSpot(room, [...home.safety, ...db.items.filter((i) => i.homeId === home.id)].filter((p) => p.roomId === room.id)),
+    ...freeSpot(room, [...home.safety, ...db.items.filter((i) => i.homeId === home.id)].filter((p) => p.roomId === room.id), home.furniture),
   });
   save();
   res.status(201).json(home.safety);
@@ -317,7 +262,7 @@ app.post('/api/home/:id/future/wish', (req, res) => {
   if (!home) return fail(res, 404, 'Home not found.');
   const { wish, words, by } = req.body ?? {};
   if (!HOUSE_WISHES.includes(wish)) return fail(res, 400, 'Choose her wish, or "not decided".');
-  Object.assign(home.future, { wish, words: words ? String(words).trim().slice(0, 400) : undefined, wordsJa: undefined, recordedBy: String(by || 'Student').slice(0, 40), recordedAt: now().slice(0, 10) });
+  Object.assign(home.future, { wish, words: words ? String(words).trim().slice(0, 400) : undefined, wordsJa: undefined, recordedBy: String(by || 'Student').slice(0, 40), recordedAt: householdDay() });
   save();
   res.json(home.future);
 });
@@ -327,7 +272,7 @@ app.post('/api/home/:id/future/note', (req, res) => {
   if (!home) return fail(res, 404, 'Home not found.');
   const note = String(req.body?.note ?? '').trim();
   if (!note) return fail(res, 400, 'Write your note first.');
-  home.future.familyNotes.push({ by: String(req.body?.by || home.childName).slice(0, 40), note: note.slice(0, 400), at: now().slice(0, 10) });
+  home.future.familyNotes.push({ by: String(req.body?.by || home.childName).slice(0, 40), note: note.slice(0, 400), at: householdDay() });
   save();
   res.status(201).json(home.future);
 });
@@ -338,7 +283,7 @@ app.post('/api/home/:id/future/condition', (req, res) => {
   const { part, level, note } = req.body ?? {};
   if (!CONDITION_PARTS.includes(part)) return fail(res, 400, 'Choose a part of the house.');
   if (!['ok', 'watch', 'repair'].includes(level)) return fail(res, 400, 'Choose OK, keep an eye on it, or needs repair.');
-  home.future.condition[part as ConditionPart] = { level, note: note ? String(note).trim().slice(0, 200) : undefined, at: now().slice(0, 10) };
+  home.future.condition[part as ConditionPart] = { level, note: note ? String(note).trim().slice(0, 200) : undefined, at: householdDay() };
   save();
   res.json(home.future);
 });
@@ -348,7 +293,7 @@ app.post('/api/home/:id/future/step', (req, res) => {
   if (!home) return fail(res, 404, 'Home not found.');
   const { step, done } = req.body ?? {};
   if (!HOUSE_STEPS.includes(step)) return fail(res, 400, 'Unknown step.');
-  if (done) home.future.steps[step as HouseStep] = now().slice(0, 10);
+  if (done) home.future.steps[step as HouseStep] = householdDay();
   else delete home.future.steps[step as HouseStep];
   save();
   res.json(home.future);
@@ -360,7 +305,7 @@ app.post('/api/home/:id/future/step', (req, res) => {
 function addPay(home: Home, who: string, kind: PayKind, hours?: number) {
   const s = home.students.find((x) => x.id === who || x.name === who);
   if (!s) return;
-  const date = now().slice(0, 10);
+  const date = householdDay();
   if (kind === 'visit' && home.pay.some((p) => p.studentId === s.id && p.kind === 'visit' && p.date === date)) return;
   const amountJpy = kind === 'call' || kind === 'weather-call' ? STUDENT_PAY.callJpy : Math.round((hours ?? 0) * STUDENT_PAY.hourJpy);
   if (amountJpy <= 0) return;
@@ -371,7 +316,7 @@ function wallet(home: Home, sid: string): Wallet | null {
   const s = home.students.find((x) => x.id === sid);
   if (!s) return null;
   const entries = home.pay.filter((p) => p.studentId === s.id).sort((a, b) => b.date.localeCompare(a.date));
-  const month = now().slice(0, 7);
+  const month = householdDay().slice(0, 7);
   const sum = (xs: PayEntry[]) => xs.reduce((t, p) => t + p.amountJpy, 0);
   const paidJpy = sum(entries.filter((p) => p.status === 'paid'));
   return {
@@ -409,7 +354,7 @@ app.post('/api/home/:id/students/:sid/goal', (req, res) => {
 app.post('/api/home/:id/students/:sid/payout', (req, res) => {
   const home = findHome(req.params.id);
   if (!home || !home.students.some((x) => x.id === req.params.sid)) return fail(res, 404, 'Student not found.');
-  const at = now().slice(0, 10);
+  const at = householdDay();
   home.pay.filter((p) => p.studentId === req.params.sid && p.status === 'pending').forEach((p) => { p.status = 'paid'; p.paidAt = at; });
   save();
   res.json(wallet(home, req.params.sid));
@@ -430,7 +375,7 @@ app.post('/api/home/:id/weather/check', async (req, res) => {
   if (!['fine', 'needs-help', 'no-answer'].includes(result)) return fail(res, 400, 'Say how the call went.');
   const status = await weatherFor(home);
   const check = {
-    id: id('wx'), date: jstDate(), at: now(), by: String(req.body?.by || 'Student').slice(0, 40), result,
+    id: id('wx'), date: householdDay(), at: now(), by: String(req.body?.by || 'Student').slice(0, 40), result,
     note: req.body?.note ? String(req.body.note).trim().slice(0, 300) : undefined,
     alerts: status.alerts.map((a) => a.nameJa),
   };
@@ -447,7 +392,7 @@ app.post('/api/home/:id/weather/demo', async (req, res) => {
   const code = req.body?.code;
   if (code !== null && !JMA_CODES[code]) return fail(res, 400, 'Unknown warning code.');
   home.weather.demo = code;
-  if (code === null) home.weather.checks = home.weather.checks.filter((c) => c.date !== jstDate());
+  if (code === null) home.weather.checks = home.weather.checks.filter((c) => c.date !== householdDay());
   save();
   res.json(await weatherFor(home));
 });
@@ -615,7 +560,7 @@ app.post('/api/items/:id/share', (req, res) => {
   if (!share) { delete item.share; save(); return res.json(item); }
   if (!item.story && !item.storyJa) return fail(res, 400, 'Save her story first.');
   if (audio && !item.audioUrl) return fail(res, 400, 'There is no recording to share.');
-  item.share = { at: now().slice(0, 10), name: name === 'first' ? 'first' : 'anonymous', audio: Boolean(audio), photos: Boolean(photos) && shareablePhotos(item).length > 0 };
+  item.share = { at: householdDay(), name: name === 'first' ? 'first' : 'anonymous', audio: Boolean(audio), photos: Boolean(photos) && shareablePhotos(item).length > 0 };
   save();
   res.json(item);
 });
@@ -639,6 +584,8 @@ const listing = (home: Home, s: ServiceRequest): JobListing => ({
   area: `${home.town}, near Toyano (area only)`, areaJa: `${home.townJa ?? home.town}・鳥屋野付近（地域のみ）`, postedAt: s.postedAt ?? s.createdAt,
 });
 
+const DAY_ASKED = () => `Enter today or a later day, like ${householdDay()}.`;
+
 // A student posts her request with the price and date agreed with her.
 app.post('/api/home/:id/services/:sid/post', (req, res) => {
   const home = findHome(req.params.id);
@@ -649,9 +596,9 @@ app.post('/api/home/:id/services/:sid/post', (req, res) => {
   const price = Math.round(Number(req.body?.priceJpy));
   if (!(price >= 1000 && price <= 300000)) return fail(res, 400, 'Set a price between ¥1,000 and ¥300,000.');
   const date = String(req.body?.date ?? '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(res, 400, 'Enter a date like 2026-10-20.');
+  if (!isComing(date)) return fail(res, 400, DAY_ASKED());
   const hours = Number(req.body?.hours);
-  Object.assign(svc, { status: 'open', priceJpy: price, date, hours: hours > 0 && hours <= 8 ? Math.round(hours * 2) / 2 : undefined, postedAt: now().slice(0, 10) });
+  Object.assign(svc, { status: 'open', priceJpy: price, date, hours: hours > 0 && hours <= 8 ? Math.round(hours * 2) / 2 : undefined, postedAt: householdDay() });
   save();
   res.json(home.services);
 });
@@ -661,7 +608,7 @@ app.get('/api/jobs', (req, res) => {
   const worker = findWorker(String(req.query.workerId ?? ''));
   if (!worker) return fail(res, 404, 'Helper not found.');
   if (!isCleared(worker)) return fail(res, 403, 'Finish your checks (ID, interview, training) to see jobs.');
-  const open = db.homes.flatMap((h) => h.services.filter((s) => s.status === 'open' && worker.skills.includes(s.kind)).map((s) => listing(h, s)));
+  const open = db.homes.flatMap((h) => upcoming(h.services, 'open').filter((s) => worker.skills.includes(s.kind)).map((s) => listing(h, s)));
   const mine = db.homes.flatMap((h) => h.services.filter((s) => s.workerId === worker.id && (s.status === 'booked' || s.status === 'done')).map((s) => ({ ...listing(h, s), status: s.status, feedback: s.feedback })));
   const earned = mine.filter((j) => j.status === 'done').reduce((t, j) => t + j.youReceiveJpy, 0);
   res.json({ open, mine, earned });
@@ -676,6 +623,7 @@ app.post('/api/jobs/:homeId/:sid/accept', (req, res) => {
   if (!isCleared(worker)) return fail(res, 403, 'Finish your checks before accepting jobs.');
   if (!worker.skills.includes(svc.kind)) return fail(res, 400, 'This job needs a different skill.');
   if (svc.status !== 'open') return fail(res, 409, 'Someone else has already taken this job.');
+  if (!isComing(svc.date ?? '')) return fail(res, 409, 'The day of this job has passed.');
   Object.assign(svc, { status: 'booked', workerId: worker.id });
   save();
   res.json(listing(home, svc));
@@ -695,7 +643,7 @@ app.post('/api/home/:id/services', (req, res) => {
   const request = {
     id: id('svc'), kind: kind as ServiceKind, when: when === 'next-visit' ? 'next-visit' as const : 'soon' as const,
     by: by === 'student' ? 'student' as const : 'her' as const, note: note ? String(note).trim().slice(0, 300) : undefined,
-    fixId: fix?.id, status: 'requested' as const, createdAt: now().slice(0, 10),
+    fixId: fix?.id, status: 'requested' as const, createdAt: householdDay(),
   };
   home.services.unshift(request);
   save();
@@ -712,7 +660,7 @@ app.post('/api/home/:id/services/:sid/book', (req, res) => {
   if (!worker.skills.includes(svc.kind)) return fail(res, 400, `${worker.name} does not do this kind of work.`);
   if (!isCleared(worker)) return fail(res, 403, `${worker.name} has not finished the checks yet, so cannot be booked.`);
   const date = String(req.body?.date ?? '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(res, 400, 'Enter a date like 2026-10-20.');
+  if (!isComing(date)) return fail(res, 400, DAY_ASKED());
   const fix = svc.fixId ? home.safety.find((f) => f.id === svc.fixId) : undefined;
   if (SERVICE_CATALOG[svc.kind].unit === 'hour') {
     const hours = Number(req.body?.hours);
@@ -758,7 +706,7 @@ app.post('/api/home/:id/fieldnotes', (req, res) => {
   const { kind, text, by } = req.body ?? {};
   if (!['likes', 'avoid', 'tip'].includes(kind)) return fail(res, 400, 'Choose what kind of note this is.');
   if (!text || !String(text).trim()) return fail(res, 400, 'Write the note first.');
-  home.fieldNotes.unshift({ id: id('note'), date: now().slice(0, 10), by: String(by || 'Student').slice(0, 40), kind, text: String(text).trim().slice(0, 300) });
+  home.fieldNotes.unshift({ id: id('note'), date: householdDay(), by: String(by || 'Student').slice(0, 40), kind, text: String(text).trim().slice(0, 300) });
   save();
   res.status(201).json(home.fieldNotes);
 });
@@ -778,7 +726,7 @@ app.post('/api/home/:id/report', async (req, res) => {
   if (req.body?.readConfirmed !== true) return fail(res, 400, 'Confirm that you read the report yourself before sending it.');
   const result = await checkReport(text);
   if (!result.ok) return res.status(422).json({ error: 'Some wording could read as pressure. Please reword the flagged phrases.', ...result });
-  const today = now().slice(0, 10);
+  const today = householdDay();
   let visit = home.visits.find((v) => v.date === today);
   if (!visit) {
     visit = { id: id('visit'), date: today, roomId: home.rooms.find((r) => r.status === 'now')?.id ?? home.rooms[0].id, summary: '', status: 'done' };
@@ -807,7 +755,7 @@ app.post('/api/home/:id/students/:sid/step', (req, res) => {
   if (step === 'signoff' && passed && READINESS.some((r) => r !== 'signoff' && !student.passed[r])) {
     return fail(res, 409, 'Every other step must be passed before sign-off.');
   }
-  if (passed) student.passed[step as ReadinessStep] = now().slice(0, 10);
+  if (passed) student.passed[step as ReadinessStep] = householdDay();
   else {
     delete student.passed[step as ReadinessStep];
     delete student.passed.signoff; // un-passing any step withdraws sign-off
@@ -827,7 +775,7 @@ app.post('/api/home/:id/rooms/:rid/photos', (req, res) => {
   if (!base64) return fail(res, 400, 'No photo received.');
   if (room.photos.length >= 12) return fail(res, 400, 'This room already has 12 photos.');
   room.photos.push(saveUpload(`room-${room.id}`, base64, mime ?? 'image/jpeg'));
-  room.capturedAt = now().slice(0, 10);
+  room.capturedAt = householdDay();
   save();
   res.json(room);
 });
@@ -852,7 +800,7 @@ app.post('/api/home/:id/activities/:aid', (req, res) => {
 app.post('/api/home/:id/letters', (req, res) => {
   const home = findHome(req.params.id);
   if (!home) return fail(res, 404, 'Home not found.');
-  const month = String(req.body?.month ?? new Date().toISOString().slice(0, 7));
+  const month = String(req.body?.month ?? householdDay().slice(0, 7));
   let letter = home.letters.find((l) => l.month === month);
   if (!letter) {
     const inMonth = (iso?: string) => Boolean(iso && iso.slice(0, 7) === month);
@@ -881,7 +829,7 @@ app.post('/api/letters/:id/status', (req, res) => {
     letter.readAt = now();
   }
   letter.status = status;
-  if (status === 'mailed') letter.mailedAt = now().slice(0, 10);
+  if (status === 'mailed') letter.mailedAt = householdDay();
   save();
   res.json(letter);
 });
@@ -920,7 +868,7 @@ footer { margin-top: 24px; font-size: 18px; color: #5b6273; }
 <header><h1>思い出だより</h1><p>${y}年${m}月　${esc(first)}さんへ</p></header>
 ${blocks || '<p>今月は、お茶とお話の時間でした。</p>'}
 <div class="note"><p>${esc(letter.noteJa || letter.note || 'またお会いできるのを楽しみにしています。')}</p><p>${home.students.filter((s) => s.role === 'pair').map((s) => esc(s.name)).join('・')}より</p></div>
-<footer>次の訪問：${esc(home.visits.find((v) => v.status === 'planned')?.date ?? '')}　お電話：${esc(home.calls.find((c) => c.status === 'planned')?.date ?? '')}</footer>
+<footer>次の訪問：${esc(nextVisitDate(home.id) ?? '')}　お電話：${esc(upcoming(home.calls, 'planned')[0]?.date ?? '')}</footer>
 </html>`);
 });
 
@@ -931,10 +879,10 @@ app.post('/api/home/:id/calls', (req, res) => {
   const { date, by, minutes, mood, note, followUp } = req.body ?? {};
   if (mood !== undefined && !['good', 'okay', 'low'].includes(mood)) return fail(res, 400, 'Unknown mood.');
   const planned = home.calls.find((c) => c.status === 'planned');
-  const call = planned ?? { id: id('call'), date: String(date ?? now().slice(0, 10)), by: String(by ?? home.students[0].name), status: 'planned' as const };
+  const call = planned ?? { id: id('call'), date: householdDay(), by: String(by ?? home.students[0].name), status: 'planned' as const };
   Object.assign(call, {
     status: 'done' as const,
-    date: String(date ?? call.date),
+    date: String(date ?? householdDay()), // the day she was called, not the day it was planned for
     minutes: Number(minutes) || undefined,
     mood,
     note: note ? String(note).slice(0, 500) : undefined,
@@ -943,12 +891,8 @@ app.post('/api/home/:id/calls', (req, res) => {
   if (!planned) home.calls.unshift(call);
   addPay(home, call.by, 'call');
   // Book the next call two weeks after the next visit.
-  const next = home.visits.find((v) => v.status === 'planned');
-  if (next && !home.calls.some((c) => c.status === 'planned')) {
-    const d = new Date(`${next.date}T12:00:00`);
-    d.setDate(d.getDate() + 14);
-    home.calls.push({ id: id('call'), date: d.toISOString().slice(0, 10), by: call.by, status: 'planned' });
-  }
+  const next = nextVisitDate(home.id);
+  if (next && !home.calls.some((c) => c.status === 'planned')) home.calls.push({ id: id('call'), date: addDays(next, 14), by: call.by, status: 'planned' });
   save();
   res.json(home.calls);
 });

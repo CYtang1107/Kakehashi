@@ -3,7 +3,7 @@ import { AppText as Text } from './design-system/AppText';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
-import { pick, type CallMood, type Home, type Letter } from '@kakehashi/shared';
+import { householdDay, pick, upcoming, type CallMood, type Home, type Letter } from '@kakehashi/shared';
 import { StatusBanner, Button, Card, Field, Pill, formatDate , ReadConfirm } from './ui';
 import { useData } from './data';
 import { useI18n } from './i18n';
@@ -39,7 +39,7 @@ export function LetterCard({ mode }: { mode: 'family' | 'student' }) {
   const [error, setError] = useState<string | null>(null);
   if (!data) return null;
   const { home } = data;
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = householdDay().slice(0, 7);
   const current = home.letters.find((l) => l.month === thisMonth);
   const shown = mode === 'student' ? current : home.letters[0];
 
@@ -104,9 +104,9 @@ export function CallsCard({ mode }: { mode: 'family' | 'student' }) {
   const [error, setError] = useState<string | null>(null);
   if (!data) return null;
   const { home } = data;
-  const next = home.calls.find((c) => c.status === 'planned');
+  const next = upcoming(home.calls, 'planned')[0];
   const done = home.calls.filter((c) => c.status === 'done').sort((a, b) => b.date.localeCompare(a.date));
-  const caller = next?.by ?? home.students[0].name;
+  const caller = home.calls.find((c) => c.status === 'planned')?.by ?? home.students[0].name;
 
   const log = async () => {
     setBusy(true); setError(null);

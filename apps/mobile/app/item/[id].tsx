@@ -7,22 +7,23 @@ import { useStoryDraft } from '../../src/useStoryDraft';
 import { Pressable, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { CHOICES, WISHES, pick, type Decision, type HandoverStage, type Item, type WishKind } from '@kakehashi/shared';
+import { CHOICES, WISHES, hasLeft, householdDay, pick, type Decision, type HandoverStage, type Item, type WishKind } from '@kakehashi/shared';
 import { StatusBanner, Button, Card, Columns, ConfirmationDialog, DecisionChip, Field, Fold, Screen, formatDate } from '../../src/ui';
 import { StoryPlayer, StoryRecorder } from '../../src/Audio';
-import { PixelIcon } from '../../src/PixelIcon';
-import { spriteFor } from '../../src/pixelArt';
+import { ItemPicture } from '../../src/ItemPicture';
 import { Journey } from '../../src/Journey';
 import { ShareCard } from '../../src/StoryShare';
-import { AddPhotoCard, PhotoCarousel } from '../../src/PhotoCarousel';
+import { AddPhotoCard, PhotoCarousel, itemPhotos } from '../../src/PhotoCarousel';
+import { EditItem } from '../../src/EditItem';
+import { ScanItem } from '../../src/ScanItem';
 import { TrackMap, isTrackable } from '../../src/TrackMap';
 import { useData } from '../../src/data';
 import { useI18n, type Key } from '../../src/i18n';
-import { api } from '../../src/api';
+import { useKept } from '../../src/kept';
+import { api, fileUrl } from '../../src/api';
 import { getDecisionColors, fonts, type } from '../../src/theme';
 
 const wishKey = (k: WishKind) => `wish_${k.replace(/-/g, '_')}` as Key;
-const today = () => new Date().toISOString().slice(0, 10);
 
 export default function ItemScreen({ olderAdult = false }: { olderAdult?: boolean }) {
   return olderAdult ? <ItemDetail /> : <LegacyItemScreen />;
@@ -33,12 +34,14 @@ function LegacyItemScreen() {
   const student = as === 'student';
   const { data, replaceItem, showToast } = useData();
   const { t, lang } = useI18n();
+  const { where } = useKept();
   const item = data?.items.find((i) => i.id === id);
   const { draft, setValue, markSaved, dirty } = useStoryDraft(item, lang);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [handoverBy, setHandoverBy] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState<string | null>(null); // the photo being made into the item's picture
 
   const run = async (key: string, fn: () => Promise<Item>, done?: string) => {
     setBusy(key);
@@ -59,15 +62,15 @@ function LegacyItemScreen() {
   if (!item) return <Screen back><Text>{t('rNoItem')}</Text></Screen>;
   const room = data.home.rooms.find((r) => r.id === item.roomId);
   const name = lang === 'ja' && item.nameJa ? item.nameJa : item.name;
-  const held = Boolean(item.holdUntil && today() < item.holdUntil);
+  const held = Boolean(item.holdUntil && householdDay() < item.holdUntil);
   const nextStage: HandoverStage = item.decision === 'recycle' ? (item.journey.some((j) => j.stage === 'collected') ? 'recycler' : 'collected') : item.journey.some((j) => j.stage === 'repair') ? 'delivered' : 'repair';
 
   const header = {
-    eyebrow: `${room ? (lang === 'ja' ? room.nameJa : room.name) : ''}${item.year ? `, ${item.year}` : ''}`,
+    eyebrow: [room ? pick(lang, room.name, room.nameJa) : '', hasLeft(item) ? '' : where(data.home, item), item.year ?? ''].filter(Boolean).join(' · '),
     title: name,
     leading: (
       <View style={{ width: 76, height: 76, borderRadius: 16, backgroundColor: colors.sheet, alignItems: 'center', justifyContent: 'center' }}>
-        <PixelIcon sprite={spriteFor(item)} size={58} />
+        <ItemPicture item={item} size={70} bare />
       </View>
     ),
   };
@@ -76,7 +79,7 @@ function LegacyItemScreen() {
     <Screen back wide header={header}>
       <Columns stickyLeft
         left={<>
-      <PhotoCarousel item={item} onMakePixel={student ? (photoId) => run('icon', () => api.setIcon(item.id, { photoId }), t('photoPixelMade')) : undefined} />
+      <PhotoCarousel item={item} onMakePicture={student ? setScanning : undefined} />
       {student && item.icon ? (
         <Pressable accessibilityRole="button" onPress={() => run('icon', () => api.setIcon(item.id, { reset: true }), t('saved'))} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
           <Text style={{ fontFamily: fonts.medium, fontSize: 17, color: colors.inkSoft }}>{t('iconReset')}</Text>
@@ -111,6 +114,7 @@ function LegacyItemScreen() {
             </Fold>
             {held ? <Text style={[type.caption, { color: colors.moss }]}>{t('heldUntil', { date: formatDate(item.holdUntil!, lang) })}</Text> : null}
           </Card>
+          <Fold title={t('edTitle')} icon="move" summary={t('edSummary')}><EditItem key={item.id} item={item} home={data.home} items={data.items} /></Fold>
           <Fold title={t('uxAddMemory')} icon="plus-circle">
           <Fold title={t('hPhotos')} icon="image"><AddPhotoCard item={item} /></Fold>
           <Fold title={t('hStories')} icon="edit-2">
@@ -194,6 +198,10 @@ function LegacyItemScreen() {
         </>}
       />
       {error ? <StatusBanner tone="error" title={error} /> : null}
+      <ConfirmationDialog visible={scanning !== null} title={t('photoMakePicture')} busy={busy === 'icon'} onCancel={() => setScanning(null)}>
+        {scanning ? <ScanItem uri={fileUrl(itemPhotos(item).find((p) => p.id === scanning)?.url)!} source={{ itemId: item.id, photoId: scanning }} onBack={() => setScanning(null)}
+          onDone={(s) => run('icon', () => api.setIcon(item.id, { photoId: scanning, frame: s.frame, touches: s.touches }), t('photoPictureMade')).then((ok) => { if (ok) setScanning(null); })} /> : null}
+      </ConfirmationDialog>
       <ConfirmationDialog visible={decision !== null} title={t('hReviewDecision')} busy={busy !== null}
         message={decision ? t('hDecisionBody', { name, decision: t(`decision_${decision}`) }) : ''}
         confirmLabel={decision ? t(`decision_${decision}`) : t('dsConfirm')} onCancel={() => { setDecision(null); setError(null); }}

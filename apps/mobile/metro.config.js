@@ -8,4 +8,6 @@ config.resolver.extraNodeModules = {
   '@kakehashi/shared': path.resolve(__dirname, '../../packages/shared'),
 };
 
+config.resolver.assetExts.push('woff2');
+
 module.exports = config;

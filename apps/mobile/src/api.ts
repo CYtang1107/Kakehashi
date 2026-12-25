@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
-import type { CircleRole, FallAnswer, FallResult, FallStage, FallView, FallViewer, PhotoKind, Wallet, CheckResult2, WeatherStatus, JobListing, Outing, PublicStory, ServiceFeedback, ServiceKind, ServiceRequest, ConditionLevel, ConditionPart, HouseFuture, HouseStep, HouseWish, FixKind, FixStatus, SafetyFix, CheckResult, FieldNote, FieldNoteKind, Visit, ActivityStatus, CommunityActivity, ReadinessStep, Room, Student, Call, CallMood, CheckoutResult, Decision, Estimate, HandoverStage, HomeBundle, Home, Item, Letter, WishKind } from '@kakehashi/shared';
+import type { Piece, PieceKind, Turn, ItemFrame, ItemSize, KeptAt, TouchUp, CircleRole, FallAnswer, FallResult, FallStage, FallView, FallViewer, PhotoKind, Wallet, CheckResult2, WeatherStatus, JobListing, Outing, PublicStory, ServiceFeedback, ServiceKind, ServiceRequest, ConditionLevel, ConditionPart, HouseFuture, HouseStep, HouseWish, FixKind, FixStatus, SafetyFix, CheckResult, FieldNote, FieldNoteKind, Visit, ActivityStatus, CommunityActivity, ReadinessStep, Room, Student, Call, CallMood, CheckoutResult, Decision, Estimate, HandoverStage, HomeBundle, Home, Item, Letter, WishKind } from '@kakehashi/shared';
 
 const PORT = 4100;
 
@@ -26,9 +26,15 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown })
     body: init?.body ? JSON.stringify(init.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error((data as { error?: string }).error ?? `Request failed (${res.status})`), { status: res.status });
   return data as T;
 }
+
+// A cartoon picture and where it sits on the photo it came from (shares of the photo, 0 to 1).
+export interface CartoonResult { image: string; w: number; h: number; at: ItemFrame }
+
+// The furniture after a change, and the items, since the things kept in it go with it.
+interface Arranged { furniture: Piece[]; items: Item[]; id?: string }
 
 export const api = {
   home: (id: string) => call<HomeBundle>(`/api/home/${id}`),
@@ -36,8 +42,17 @@ export const api = {
   wish: (itemId: string, kind: WishKind, note?: string) => call<Item>(`/api/items/${itemId}/wish`, { method: 'POST', body: { kind, note } }),
   proceeds: (homeId: string, choice: Home['proceedsChoice']) => call(`/api/home/${homeId}/proceeds`, { method: 'POST', body: { choice } }),
   update: (itemId: string, body: { decision?: Decision; story?: string }) => call<Item>(`/api/items/${itemId}`, { method: 'PATCH', body }),
-  addItem: (body: { homeId: string; roomId: string; name: string; photo?: { base64: string; mime: string }; estimate?: Estimate }) =>
+  // The scan: a cartoon picture of what is inside the frame. The server saves nothing.
+  cartoon: (body: ({ photo: { base64: string; mime: string } } | { itemId: string; photoId: string }) & { frame: ItemFrame; touches?: TouchUp[] }) => call<CartoonResult>('/api/cartoon', { method: 'POST', body }),
+  addItem: (body: { homeId: string; roomId: string; x?: number; y?: number; kept?: KeptAt; size?: ItemSize; name: string; photo?: { base64: string; mime: string }; photoOk?: boolean; frame?: ItemFrame; touches?: TouchUp[]; estimate?: Estimate }) =>
     call<Item>('/api/items', { method: 'POST', body }),
+  itemDetails: (itemId: string, body: { name?: string; nameJa?: string; roomId?: string; x?: number; y?: number; kept?: KeptAt; size?: ItemSize }) => call<Item>(`/api/items/${itemId}/details`, { method: 'POST', body }),
+  removeItem: (itemId: string) => call<{ id: string }>(`/api/items/${itemId}`, { method: 'DELETE' }),
+  restoreItem: (itemId: string) => call<Item>(`/api/items/${itemId}/restore`, { method: 'POST' }),
+  addFurniture: (homeId: string, body: { kind: PieceKind; roomId: string }) => call<Arranged>(`/api/home/${homeId}/furniture`, { method: 'POST', body }),
+  changeFurniture: (homeId: string, pieceId: string, body: { roomId?: string; x?: number; y?: number; turn?: Turn; name?: string }) => call<Arranged>(`/api/home/${homeId}/furniture/${pieceId}`, { method: 'POST', body }),
+  removeFurniture: (homeId: string, pieceId: string) => call<Arranged>(`/api/home/${homeId}/furniture/${pieceId}`, { method: 'DELETE' }),
+  restoreFurniture: (homeId: string, pieceId: string) => call<Arranged>(`/api/home/${homeId}/furniture/${pieceId}/restore`, { method: 'POST' }),
   audio: (itemId: string, base64: string, mime: string) => call<Item>(`/api/items/${itemId}/audio`, { method: 'POST', body: { base64, mime } }),
   tag: (itemId: string) => call<Item>(`/api/items/${itemId}/tag`, { method: 'POST' }),
   handover: (itemId: string, stage: HandoverStage, by: string, note?: string) =>
@@ -82,8 +97,8 @@ export const api = {
   setGoal: (homeId: string, sid: string, body: { name?: string; targetJpy?: number; setAsidePct?: number; clear?: boolean }) =>
     call<Wallet>(`/api/home/${homeId}/students/${sid}/goal`, { method: 'POST', body }),
   payout: (homeId: string, sid: string) => call<Wallet>(`/api/home/${homeId}/students/${sid}/payout`, { method: 'POST' }),
-  addPhoto: (itemId: string, body: { base64: string; mime: string; kind: PhotoKind; caption?: string; by: string }) => call<Item>(`/api/items/${itemId}/photos`, { method: 'POST', body }),
-  setIcon: (itemId: string, body: { photoId?: string; reset?: boolean }) => call<Item>(`/api/items/${itemId}/icon`, { method: 'POST', body }),
+  addPhoto: (itemId: string, body: { base64: string; mime: string; kind: PhotoKind; caption?: string; by: string; photoOk?: boolean }) => call<Item>(`/api/items/${itemId}/photos`, { method: 'POST', body }),
+  setIcon: (itemId: string, body: { photoId?: string; frame?: ItemFrame; touches?: TouchUp[]; reset?: boolean }) => call<Item>(`/api/items/${itemId}/icon`, { method: 'POST', body }),
   askHelp: (homeId: string, body: { kind: ServiceKind; when: 'soon' | 'next-visit'; by: 'her' | 'student'; note?: string; fixId?: string }) =>
     call<ServiceRequest[]>(`/api/home/${homeId}/services`, { method: 'POST', body }),
   bookHelp: (homeId: string, sid: string, body: { workerId: string; date: string; hours?: number }) =>

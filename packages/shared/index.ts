@@ -1,4 +1,5 @@
 // Types shared by the server and the mobile app.
+import type { KeptAt, Piece } from './furniture';
 
 // 'open' means "not now": the normal state for most items. Nothing has to be decided.
 export type Decision = 'keep' | 'family' | 'pass' | 'recycle' | 'open';
@@ -111,11 +112,25 @@ export interface Item {
   delivery?: Delivery;
   // A small album, swiped like a post: the item today, old family photos, and clearly labelled illustrations.
   photos?: ItemPhoto[];
-  // A pixel icon made from one of the real photos; replaces the drawn icon in lists, the floor plan and the 3D house.
+  // A cartoon picture made from one of the real photos; replaces the drawn one in lists, the floor plan and the house.
   icon?: ItemIcon;
+  // When she said it is OK to photograph this item.
+  photoOk?: string;
+  size?: ItemSize;
+  // The piece of furniture it is kept on or in. Without one it stands on the floor at x, y.
+  kept?: KeptAt;
   x: number;
   y: number;
 }
+
+// How big an item looks in the house. Chosen by a person; items without one count as medium.
+export type ItemSize = 'small' | 'medium' | 'large';
+export const ITEM_SIZES: ItemSize[] = ['small', 'medium', 'large'];
+
+// The item has gone from the house to someone new or to a licensed recycler. Its place and story stay.
+// Away for repair is not gone.
+const GONE: HandoverStage[] = ['delivered', 'collected', 'recycler'];
+export const hasLeft = (i: Pick<Item, 'journey'>) => i.journey.some((j) => GONE.includes(j.stage));
 
 export interface Visit {
   id: string;
@@ -197,6 +212,7 @@ export interface Home {
   students: Student[];
   consent: { recording: boolean; at?: string };
   rooms: Room[];
+  furniture?: Piece[];
   visits: Visit[];
   activities: CommunityActivity[];
   planId?: string;
@@ -340,18 +356,6 @@ export interface SafetyFix {
   status: FixStatus;
   x: number; // floor-plan position
   y: number;
-}
-// Where a new marker goes in a room: the place on a small grid furthest from the markers already there.
-// The grid keeps clear of the walls and the room's name.
-export function freeSpot(room: Room, taken: { x: number; y: number }[]): { x: number; y: number } {
-  const along = (from: number, to: number) => {
-    const steps = Math.floor((to - from) / 16);
-    return Array.from({ length: steps + 1 }, (_, i) => Math.round(from + (steps ? (i * (to - from)) / steps : 0)));
-  };
-  const spots = along(room.y + 26, room.y + room.h - 12).reverse()
-    .flatMap((y) => along(room.x + 14, room.x + room.w - 14).map((x) => ({ x, y })));
-  const clear = (p: { x: number; y: number }) => Math.min(...taken.map((o) => Math.hypot(o.x - p.x, o.y - p.y)));
-  return spots.reduce((best, p) => (clear(p) > clear(best) ? p : best));
 }
 // Care-insurance home modification (介護保険の住宅改修): usually up to ¥200,000 of eligible work per person,
 // with insurance paying most of it (often 90%). Actual coverage depends on care level and income.
@@ -658,34 +662,18 @@ export interface ItemPhoto {
   at: string;
 }
 
-// ---------- Pixel art palette (shared by the app's sprites and the photo-to-pixel converter) ----------
-export const PIXEL_PALETTE: Record<string, string> = {
-  K: '#2A2230', // outline
-  A: '#F2E8D5', // cream
-  B: '#D8C6A4', // beige
-  C: '#A88F6C', // tan shadow
-  I: '#2B4C7E', // indigo
-  G: '#E0B356', // gold
-  M: '#D3D8DF', // metal light
-  N: '#858D9B', // metal dark
-  W: '#8E5B3A', // wood
-  X: '#5E3A24', // dark wood
-  R: '#C8463A', // red
-  Q: '#8B2D28', // dark red
-  P: '#7A4A6E', // plum
-  p: '#C98BB0', // pink
-  S: '#1E2A3A', // black body
-  L: '#4F6B8A', // glass
-  H: '#FFFFFF', // highlight
-};
-
-// 32x32 pixel icon from a photo: each row is a string of palette keys ('0'-'f').
+// ---------- Cartoon pictures of items, made from a real photo ----------
+// Every number is a share of the photo (0 to 1), so it fits any size of the same picture.
+export interface ItemFrame { x: number; y: number; w: number; h: number }
+// One stroke of a person's correction: rub out what is not the item, or paint back a missing part.
+export interface TouchUp { kind: 'rub' | 'keep'; r: number; points: [number, number][] }
 export interface ItemIcon {
+  url: string;
   w: number;
   h: number;
-  palette: string[];
-  rows: string[];
   fromId: string; // the photo it was made from ('main' = the photo the item was logged with)
 }
 
+export * from './days';
 export * from './fallAlert';
+export * from './furniture';

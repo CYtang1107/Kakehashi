@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { createContext } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -8,6 +8,9 @@ import { useI18n } from '../i18n';
 import { useAccessibilityPreferences } from './preferences';
 import { floatingElevation, radii } from '../theme';
 import { useKeyboardVisible, useResponsiveLayout } from './useResponsiveLayout';
+
+// True for a page that stands beside its menu: the bar with the name and the links is then in that menu.
+export const BesideMenu = createContext(false);
 
 type NavItem = { id: string; label: string; icon: keyof typeof Feather.glyphMap; active?: boolean; onPress: () => void };
 

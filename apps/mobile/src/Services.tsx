@@ -3,7 +3,7 @@ import { AppText as Text } from './design-system/AppText';
 import React, { useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { Pressable, View } from 'react-native';
-import { HELP_KINDS, SERVICE_CATALOG, WORKER_SHARE, isCleared, pick, type ServiceKind, type ServiceRequest, type ServiceStatus, type Worker } from '@kakehashi/shared';
+import { HELP_KINDS, SERVICE_CATALOG, WORKER_SHARE, householdDay, isCleared, isComing, pick, upcoming, type ServiceKind, type ServiceRequest, type ServiceStatus, type Worker } from '@kakehashi/shared';
 import { StatusBanner, Button, Card, Field, Pill, formatDate } from './ui';
 import { useData } from './data';
 import { useI18n, type Key } from './i18n';
@@ -39,6 +39,9 @@ export function ServicesCard({ mode }: { mode: 'student' | 'family' }) {
   if (!data) return null;
   const { home } = data;
   const services = home.services.filter((s) => mode === 'student' || s.status !== 'cancelled');
+  const nextVisit = upcoming(home.visits, 'planned')[0]?.date ?? '';
+  const dateField = <Field label={t('dateLabel')} value={date} onChangeText={setDate} placeholder={householdDay()}
+    error={date.length >= 10 && !isComing(date) ? t('dateComing', { date: householdDay() }) : undefined} />;
 
   const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
     setBusy(key); setError(null);
@@ -50,8 +53,7 @@ export function ServicesCard({ mode }: { mode: 'student' | 'family' }) {
   const startBooking = (s: ServiceRequest) => {
     setOpen(open === s.id ? null : s.id);
     setWorkerId(null);
-    const next = home.visits.find((v) => v.status === 'planned')?.date;
-    setDate(s.when === 'next-visit' && next ? next : '');
+    setDate(s.when === 'next-visit' ? nextVisit : '');
     setHours('2');
   };
 
@@ -91,7 +93,7 @@ export function ServicesCard({ mode }: { mode: 'student' | 'family' }) {
                   {SERVICE_CATALOG[s.kind].unit === 'hour' ? (
                     <Button label={t('postJob')} kind="secondary" icon="clipboard" onPress={() => {
                       setOpen(null); setPosting(posting === s.id ? null : s.id); setAgreed(false); setHours('2');
-                      setPrice(String(SERVICE_CATALOG[s.kind].priceJpy * 2)); setDate(home.visits.find((v) => v.status === 'planned')?.date ?? '');
+                      setPrice(String(SERVICE_CATALOG[s.kind].priceJpy * 2)); setDate(nextVisit);
                     }} />
                   ) : null}
                 </View>
@@ -99,14 +101,14 @@ export function ServicesCard({ mode }: { mode: 'student' | 'family' }) {
                   <View style={{ gap: 8, padding: 10, borderRadius: 12, backgroundColor: colors.paper }}>
                     <Text style={type.caption}>{t('postJobLead')}</Text>
                     <Field label={t('priceLabel')} value={price} onChangeText={setPrice} keyboardType="number-pad" />
-                    <Field label={t('dateLabel')} value={date} onChangeText={setDate} placeholder="2026-10-20" />
+                    {dateField}
                     <Field label={t('hoursLabel')} value={hours} onChangeText={setHours} keyboardType="decimal-pad" />
                     <Text style={type.caption}>{t('postSplit', { worker: yen((Number(price) || 0) * WORKER_SHARE), fee: yen((Number(price) || 0) * (1 - WORKER_SHARE)) })}</Text>
                     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agreed }} aria-checked={agreed} onPress={() => setAgreed(!agreed)} style={{ minHeight: 56, maxWidth: '100%', justifyContent: 'center',  flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                       <Feather name={agreed ? 'check-square' : 'square'} size={20} color={agreed ? colors.moss : colors.inkSoft} />
                       <Text style={[type.body, { flex: 1 }]}>{t('priceAgreed')}</Text>
                     </Pressable>
-                    <Button label={t('postJob')} icon="send" busy={busy === `post-${s.id}`} disabled={!agreed || !(Number(price) > 0) || !date}
+                    <Button label={t('postJob')} icon="send" busy={busy === `post-${s.id}`} disabled={!agreed || !(Number(price) > 0) || !isComing(date)}
                       onPress={() => run(`post-${s.id}`, () => api.postJob(home.id, s.id, { priceJpy: Number(price), date, hours: Number(hours) || undefined, agreed }), t('jobPosted')).then((ok) => { if (ok) setPosting(null); })} />
                   </View>
                 ) : null}
@@ -126,21 +128,21 @@ export function ServicesCard({ mode }: { mode: 'student' | 'family' }) {
                         );
                       })}
                     </View>
-                    <Field label={t('dateLabel')} value={date} onChangeText={setDate} placeholder="2026-10-20" />
+                    {dateField}
                     {hourly ? (
                       <>
                         <Field label={t('hoursLabel')} value={hours} onChangeText={setHours} keyboardType="decimal-pad" />
                         <Text style={type.caption}>{t('perHour', { price: yen(SERVICE_CATALOG[s.kind].priceJpy) })} · {yen((Number(hours) || 0) * SERVICE_CATALOG[s.kind].priceJpy)}</Text>
                       </>
                     ) : null}
-                    <Button label={t('bookButton')} icon="check" busy={busy === `book-${s.id}`} disabled={!workerId || !date}
+                    <Button label={t('bookButton')} icon="check" busy={busy === `book-${s.id}`} disabled={!workerId || !isComing(date)}
                       onPress={() => run(`book-${s.id}`, () => api.bookHelp(home.id, s.id, { workerId: workerId!, date, hours: hourly ? Number(hours) : undefined }), t('saved')).then((ok) => { if (ok) setOpen(null); })} />
                   </View>
                 ) : null}
               </>
             ) : null}
             {s.status === 'open' ? (
-              <Text style={type.caption}>{t('onBoard', { date: formatDate(s.date ?? '', lang) })}</Text>
+              <Text style={type.caption}>{isComing(s.date ?? '') ? t('onBoard', { date: formatDate(s.date ?? '', lang) }) : t('offBoard')}</Text>
             ) : null}
             {mode === 'student' && s.status === 'open' ? (
               <Button label={t('cancelJob')} kind="secondary" busy={busy === `x-${s.id}`} onPress={() => run(`x-${s.id}`, () => api.helpStatus(home.id, s.id, { status: 'cancelled' }))} />

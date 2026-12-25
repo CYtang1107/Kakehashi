@@ -82,10 +82,12 @@ export const herDarkColors = {
 } as const;
 
 export const fonts = {
-  regular: 'ZenKakuGothicNew_400Regular',
-  medium: 'ZenKakuGothicNew_500Medium',
-  bold: 'ZenKakuGothicNew_700Bold',
-  display: 'ShipporiMincho_700Bold',
+  // AppText draws these three in the platform's own letters, in this weight. No file is loaded for them.
+  regular: 'interface-400',
+  medium: 'interface-500',
+  bold: 'interface-700',
+  // Stories (storyFont.ts).
+  display: 'ShipporiMincho_600SemiBold',
   displaySemi: 'ShipporiMincho_600SemiBold',
 } as const;
 
@@ -153,6 +155,11 @@ export const elevation = { shadowColor: '#202923', shadowOffset: { width: 0, hei
 export const floatingElevation = { shadowColor: '#14291F', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.1, shadowRadius: 24, elevation: 6 } as const;
 
 export type Palette = { [Key in keyof typeof colors]: string };
+// Text in the light theme's ink follows the chosen theme; any other colour stays as it is.
+export const themedText = <C>(color: C, palette: Palette) => color === colors.inkSoft ? palette.inkSoft
+  : color === colors.ink ? palette.ink : color === colors.kakiInk ? palette.kakiInk : color;
+// The room names on the 3D house stay on white in every theme, so their text must not be one of the inks above.
+export const houseLabel = { ink: '#1B241F', paper: '#FFFFFF' } as const;
 export const getDecisionColors = (palette: Palette): Record<Decision, { fg: string; bg: string }> => ({
   keep: { fg: palette.moss, bg: palette.mossTint },
   family: { fg: palette.plum, bg: palette.plumTint },

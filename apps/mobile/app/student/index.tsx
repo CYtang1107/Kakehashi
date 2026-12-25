@@ -5,13 +5,15 @@ import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Button, Card, DecisionChip, Fold, Screen, TaskWorkspace, TaskPanel, StatusBanner, formatDate } from '../../src/ui';
+import { hasLeft } from '@kakehashi/shared';
 import { useData } from '../../src/data';
 import { useI18n } from '../../src/i18n';
+import { useKept } from '../../src/kept';
 import { api } from '../../src/api';
 import { CallsCard, LetterCard } from '../../src/Touchpoints';
 import { ActivitiesCard, RoomCapture, StudentsCard } from '../../src/Community';
 import { FieldNotesCard, ReportCard } from '../../src/Handover';
-import { PixelIcon } from '../../src/PixelIcon';
+import { ItemPicture } from '../../src/ItemPicture';
 import { SaferHomeCard } from '../../src/SaferHome';
 import { HouseFutureCard } from '../../src/HouseFuture';
 import { ServicesCard } from '../../src/Services';
@@ -19,7 +21,6 @@ import { OutingCard } from '../../src/Outing';
 import { WeatherCheckCard } from '../../src/Weather';
 import { PendantCard, useFall, usePendantLine } from '../../src/FallAlert';
 import { FallFollowUpCard, FallFollowUpNote } from '../../src/FallFollowUp';
-import { spriteFor } from '../../src/pixelArt';
 import { fonts, type } from '../../src/theme';
 import { useResponsiveLayout } from '../../src/design-system/useResponsiveLayout';
 
@@ -29,6 +30,7 @@ export default function Visit() {
   const { palette: colors } = useAccessibilityPreferences();
   const { data, refresh } = useData();
   const { t, lang } = useI18n();
+  const { where } = useKept();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [step, setStep] = useState<Step>('before');
@@ -84,15 +86,17 @@ export default function Visit() {
       {[...roomItems, ...otherItems].map((it) => (
         <Pressable key={it.id} accessibilityRole="button" onPress={() => router.push(`/item/${it.id}?as=student`)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.sheet }}>
-          <PixelIcon sprite={spriteFor(it)} />
+          <ItemPicture item={it} faded={hasLeft(it)} />
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={type.bodyBold}>{lang === 'ja' && it.nameJa ? it.nameJa : it.name}</Text>
+            {hasLeft(it) ? null : <Text style={type.caption}>{where(home, it)}</Text>}
             <DecisionChip decision={it.decision} />
           </View>
           <Feather name="chevron-right" size={18} color={colors.inkSoft} />
         </Pressable>
       ))}
       <Button label={t('tabAdd')} kind="secondary" icon="camera" onPress={() => router.push('/student/add')} />
+      <Button label={t('frArrange')} kind="secondary" icon="move" accessibilityHint={t('frStudent')} onPress={() => router.push('/student/furniture')} />
             <Fold title={t('roomPhotosTitle')} icon="image" summary={t('foldPhotos', { n: current.photos.length })}><RoomCapture roomId={current.id} /></Fold>
           </> },
           { id: 'safety', label: t('uxSafetyFuture'), icon: 'shield', description: followUp ? t('ffTask') : undefined, content: <>

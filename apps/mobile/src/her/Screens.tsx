@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CONDITION_PARTS, outingIsLive, pick } from '@kakehashi/shared';
+import { CONDITION_PARTS, outingIsLive, pick, upcoming } from '@kakehashi/shared';
 import { AppText, Button, Card, EmptyState, Fold, StatusBanner, AccessibleSwitch, LangToggle, formatDate, SectionTabs, TaskWorkspace } from '../ui';
 import { HerPage } from './HerPage';
 import { useData } from '../data';
@@ -11,6 +11,7 @@ import { useWeather } from '../Weather';
 import { HerFallLine, HerFallSummary } from '../FallAlert';
 import { fileUrl, api } from '../api';
 import { AppSettings } from '../design-system/AppSettings';
+import { useAuth } from '../auth';
 import { itemPhotos } from '../PhotoCarousel';
 import { DecisionChip } from '../ui';
 import { householdDay, planDate, plans } from './plans';
@@ -58,7 +59,7 @@ export function HomeScreen() {
   const all = data ? plans(data.home, lang, t) : [];
   const next = all.find(p => (p.kind === 'visit' || p.kind === 'helper') && p.date.slice(0, 10) >= day);
   const todays = all.filter(p => p.date.slice(0, 10) === day);
-  const helpers = data?.home.services.some(s => s.status === 'booked');
+  const helpers = data ? upcoming(data.home.services, 'booked').length > 0 : false;
   const companion = <Card tint style={{ backgroundColor: palette.plumTint, gap: Math.min(spacing.lg, contentGap) }}>
       <AppText variant="section">{t('hCompanionWelcome')}</AppText>
       <AppText variant="caption">{t('cLead')}</AppText>
@@ -198,7 +199,7 @@ export function HouseInformationScreen() {
   </HerPage>;
 }
 export function SettingsScreen() {
-  const { data, refresh, showToast } = useData(); const { t } = useI18n();
+  const { data, refresh, showToast } = useData(); const { t } = useI18n(); const { user, signOut } = useAuth();
   const [settings, setSettings] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(false);
   const consent = async (value: boolean) => { setBusy(true); setError(false);
     try { await api.consent(data!.home.id, value); await refresh(); showToast(t('saved')); } catch { setError(true); } finally { setBusy(false); }
@@ -217,7 +218,11 @@ export function SettingsScreen() {
         <AccessibleSwitch label={t('hRecording')} description={t('hRecordingBody')} value={Boolean(data?.home.consent.recording)} disabled={busy} onValueChange={consent} />
         <Destination label="hSharing" href="/her/memories/collection?filter=sharing" icon="eye" />
       </> },
-      { id: 'general', label: t('uxGeneral'), icon: 'settings', content: <Button label={t('switchRole')} kind="secondary" onPress={() => router.replace('/')} /> },
+      { id: 'general', label: t('uxGeneral'), icon: 'settings', content: <>
+        <Button label={t('switchRole')} kind="secondary" onPress={() => router.replace('/')} />
+        <AppText variant="caption">{user?.email}</AppText>
+        <Button label={t('authLogout')} icon="log-out" kind="danger" onPress={() => { signOut(); router.replace('/roles'); }} />
+      </> },
     ]} />
     {error ? <StatusBanner tone="error" title={t('hSaveError')} /> : null}
     <AppSettings visible={settings} onClose={() => setSettings(false)} />

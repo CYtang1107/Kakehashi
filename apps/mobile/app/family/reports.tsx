@@ -22,7 +22,7 @@ export default function Reports() {
             return (
               <Card key={v.id}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                  <Text style={[type.bodyBold, { flex: 1 }]}>{formatDate(v.date, lang)} · {room ? (lang === 'ja' ? room.nameJa : room.name) : ''}</Text>
+                  <Text style={[type.bodyBold, { flexGrow: 1 }]}>{formatDate(v.date, lang)} · {room ? (lang === 'ja' ? room.nameJa : room.name) : ''}</Text>
                   {v.status === 'planned' ? <Pill label={t('planned')} /> : null}
                   {v.checked ? <Pill label={t('checkedBadge')} color={colors.moss} bg={colors.mossTint} /> : null}
                   {v.readBy ? <Pill label={t('readByBadge', { by: v.readBy })} color={colors.ai} bg={colors.aiTint} /> : null}

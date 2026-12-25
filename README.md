@@ -35,7 +35,7 @@ This starts the API server on port 4100 and the Expo app on port 8081.
 - The maps need an internet connection.
 - An "error installing React Native DevTools" line at start-up is harmless; the app runs without the debugger.
 
-To start over with the example family: `npm run reset` (while the server runs).
+The example family's dates move along with today, so its next visit is always still to come. To start over with it: `npm run reset` (while the server runs).
 
 To check colour contrast after changing the theme: `npm run contrast -w apps/mobile` (every text and background pair must meet WCAG AA).
 
@@ -46,7 +46,7 @@ To check colour contrast after changing the theme: `npm run contrast -w apps/mob
 - The free service sleeps after about 15 minutes without visitors; the first visit after that takes up to a minute.
 - Demo data resets to the example family whenever the service restarts, and changes visitors make are shared by everyone using the link.
 - No API keys are set: AI estimates run offline and payments stay in demo mode. Don't add live keys to a public demo.
-- Demo photos are the team's own pictures, committed in `apps/server/demo` (the sunglasses), so the hosted demo shows them too. Never use a stranger's or a seller's photo. To add one: `npx tsx scripts/make-demo-asset.ts <photo> <item id>` in `apps/server` makes a resized WebP without metadata (phone photos can carry GPS) and its pixel icon.
+- Demo photos are the team's own pictures, committed in `apps/server/demo` (the sunglasses), so the hosted demo shows them too. Never use a stranger's or a seller's photo. To add one: `npx tsx scripts/make-demo-asset.ts <photo> <item id>` in `apps/server` makes a resized WebP without metadata (phone photos can carry GPS); then add its frame to `scripts/make-demo-cartoons.ts` and run that to make its cartoon picture.
 
 To try the hosted build locally: `EXPO_PUBLIC_API_URL=same-origin npm run build:hosted`, then `npm run start:hosted` and open http://localhost:4100.
 
@@ -56,15 +56,17 @@ To try the hosted build locally: `EXPO_PUBLIC_API_URL=same-origin npm run build:
 
 - Her stories: the story behind an item in her words and her real voice (with consent), kept for the family even after the item has gone.
 - **Item photo album:** swipe through an item's pictures like a post: a photo of the item today, old family photos, and illustrations, which always carry an "Illustration (AI-made)" label so nothing imagined passes as a real memory. Photos stay private to the family.
-- **Pixel icon from a photo:** the first real photo of an item also becomes its icon (32×32, the photo's own 16 colours) in lists, the floor plan and the 3D house. Students can pick another photo or go back to the drawn icon.
+- **Scan an item:** the student ticks "She said it is OK to photograph this item", takes a photo and draws a frame round the item. A light sweeps over it, the room fades away and the item is left as a cartoon. They can rub out what does not belong or paint back a missing part, then choose its size, its room and **where it is kept** (on the shelf, in a drawer of the chest, in the wardrobe, on the floor), and it drops into the house. The app then asks whether she would like to tell its story now. All of this runs on KAKEHASHI's own server (no AI service, no key), and saved photos lose their hidden location data. Without a photo, the item gets a drawing.
+- **Change, move or remove an item**, with an undo. A removed item can come back for 24 hours, then its photos and story are deleted. An item with a delivery or a handover record cannot be removed.
 - Her choice for each item, with **Not now** first. An item she agrees to let go stays home until the next visit, in case she changes her mind.
 - Visit reports pass a **fresh-eyes check** for pushy or disrespectful wording, then the student ticks **"I read this report myself"** before it can be sent. The family sees "Read by Yui before sending". The monthly letter can't be marked printed until a student confirms they read the whole letter.
 - Between visits: a printed monthly letter (思い出だより) and a phone call, logged for the family with her agreement.
 
 ### Digital 実家
 
-- **3D house** in pixel art. **Colour by** her choices, stories or planned fixes, with counts. **Evening light** shows the house at night lit only by night lights: *Tonight* (installed) or *With her plan* (also the ones she agreed to); unfixed fall risks pulse red.
-- **Floor plan** with room photos, and **memory mode** (the house at dusk, every item with a story glowing, plus a memory tour).
+- **3D house** in cartoon style that fits a phone: drag to turn, zoom with the buttons, a pinch or the scroll wheel, tap a room to look inside, tap an item to see a card with its story. Every room has its **furniture, and items are life-size: on it, hanging in it or in an open drawer**. **A scanned item becomes a solid thing, not a flat picture**: it gets its shape from the outline of its photo, turns with its furniture, and has the room's light and a shadow. Tap a piece of furniture to see what is kept there, or pick an item from the list to be shown where it is. **An item that has left stays as a pale shape** where it used to stand, with its story and where it went. **Colour by** her choices, stories or planned fixes, with counts. **Evening light** shows the house at night lit only by night lights: *Tonight* (installed) or *With her plan* (also the ones she agreed to); unfixed fall risks pulse red.
+- **Arrange the furniture** so the house looks like her real home: add a piece from 14 kinds, drag it or tap the floor where it goes, nudge it with arrows, turn it, move it to another room, name it ("Father's bookshelf") or remove it. Pieces stay inside the walls, never overlap and turn their back to a wall. **What is kept in a piece goes with it**; when a piece is removed its items stay in the house, on the floor close by, and undo puts everything back for 24 hours. For the family and the visiting student; her own view does not show it.
+- **Floor plan** with the same furniture, item pictures and room photos, and **memory mode** (the house at dusk, every item with a story glowing, plus a memory tour).
 - **Neighbourhood map** (MapLibre GL, OpenFreeMap tiles): her places as lettered pins (A–F: activity venues, her care support centre, doctor, supermarket, library) and every other clinic, pharmacy, care place and shop nearby as dots, with walking times and directions. The places are real, copied from OpenStreetMap (see `apps/server/src/nearby.ts`); her home and the activities are examples.
 
 ### Safer home plan (安心リフォーム)
@@ -163,13 +165,13 @@ http.addHeader("X-Pendant-Key", DEVICE_KEY);
 ## Design
 
 - **Visit thread:** the family home opens on a year of visits drawn as knots on a white thread over indigo cloth (藍染): done, next, and months ahead.
-- Warm ivory backgrounds, sage surfaces, deep-green actions and charcoal text. Shared body text starts at 19 logical units; primary actions have a minimum height of 60. Zen Kaku Gothic New carries the interface and Shippori Mincho remains for stories.
+- Warm ivory backgrounds, sage surfaces, deep-green actions and charcoal text. Shared body text starts at 19 logical units; primary actions have a minimum height of 60. The device's own font carries the interface and Shippori Mincho remains for stories (on the web a small copy with the letters it needs, made by `apps/mobile/scripts/story-font.py`).
 - **Reading settings** in the toolbar offer Normal, Large and Extra Large text, stronger contrast and reduced motion across roles. Shared controls and the older-adult pilot adopt these preferences; inline screen styles are being migrated separately. Preferences persist on web and are session-only on native.
 - Long screens use **folds** with a stable labelled header, wrapping status and an announced expanded state.
 - [Design system](apps/mobile/DESIGN.md), [component reference](apps/mobile/app/design-system.tsx) (`/design-system`), and [Stage 1 verification](docs/evercircle-integration/progress.md) document the implemented foundations and remaining device checks.
-- **Night band:** every screen opens under a night-indigo band (夜) holding the title, with kinari text and persimmon (柿) accents; the bottom tab bars match. Pages sit on cool washi-grey paper below. Zen Kaku Gothic New for text, Shippori Mincho for titles and her words.
+- **Night band:** every screen opens under a night-indigo band (夜) holding the title, with kinari text and persimmon (柿) accents; the bottom tab bars match. Pages sit on cool washi-grey paper below.
 - **Decision colours keep their meaning everywhere:** moss = keep, plum = family, indigo = pass on, persimmon = recycle (in lists, the floor plan and the 3D house).
-- **Laptop layout:** at 900 px and wider every page fits the window without the page scrolling. It splits into two columns (for example the 3D house beside the item list, the story globe beside the posts); a column that holds more scrolls on its own and fades at the bottom while there is more. Phones keep one column that scrolls as usual. Her screen keeps its large text in both.
+- **Laptop layout:** from 1,240 px wide the family's and the students' menu stands beside the page instead of below it, and the picture of the house is always as tall as the window allows, so all of it is in view. From 1,000 px pages with a lot on them use two columns. Phones keep one column that scrolls as usual. Her screen keeps its large text in both.
 - **Accessibility:** every text and background pair meets WCAG AA (checked by `npm run contrast`), text is at least 12 px, and buttons and links are at least 44 px tall. The chosen language is remembered after a reload.
 - **Visit thread:** the family home shows a year of visits drawn as knots on a white thread over indigo cloth (藍染): done, next, and months ahead.
 - Long screens use **folds**: a section shows one line (title and status) until tapped.
@@ -198,16 +200,19 @@ apps/server            Express API, JSON-file storage (apps/server/data, not com
   src/mapPage.ts       Neighbourhood map page (/map/:homeId)
   src/trackPage.ts     Item tracking page (/track/:itemId)
   src/weather.ts       Live JMA weather warnings
-  src/pixelize.ts      Pixel icons from item photos (sharp)
+  src/items.ts         Adding, scanning, moving and removing items
+  src/cutout.ts        Finds the item inside the frame (GrabCut, plain TypeScript)
+  src/cartoon.ts       Turns the cut-out into its cartoon picture (sharp)
   src/nearby.ts        Real nearby places from OpenStreetMap
-  demo/                The team's own demo photos and their pixel icons
-  scripts/             make-demo-asset.ts (turns a photo into a demo asset)
+  demo/                The team's own demo photos and their cartoon pictures
+  scripts/             make-demo-asset.ts (photo), make-demo-cartoons.ts (cartoon pictures)
 apps/mobile            Expo Router app (iOS, Android, web)
   app/                 Screens per role: her/, family/, student/, worker/, stories/, item/
   src/                 Shared components (3D house, maps, story globe, cards, i18n)
-  scripts/             check-contrast.ts (WCAG check for the theme colours)
+  assets/items/        Drawings for items without a photo
+  scripts/             check-contrast.ts (WCAG check for the theme colours), make-item-drawings.cjs
 packages/shared        Types and rules shared by both
-docs/superpowers       Design spec and build plan for the night band and laptop layout
+docs/superpowers       Design specs and build plans
 render.yaml            The public demo on Render
 ```
 
@@ -216,6 +221,7 @@ render.yaml            The public demo on Render
 ```
 npm run typecheck -w apps/mobile
 npm test -w apps/server                                # fall alert, pendant endpoint and safer home plan
+npm test -w apps/mobile                                # the solid shape an item gets from its picture
 node apps/mobile/scripts/verify-all.cjs --domain-only   # 50 domain checks, no browser needed
 node apps/mobile/scripts/verify-all.cjs                 # plus 7 browser suites
 ```
@@ -224,7 +230,7 @@ The browser suites need a web export (`EXPO_PUBLIC_API_URL=same-origin EXPO_PUBL
 
 ## Known limits
 
-- A pilot prototype: no real sign-in (helpers pick who they are), and data is a JSON file.
+- A pilot prototype: the sign-in is only a demonstration (one login opens every part, and the browser remembers it until you log out), and data is a JSON file.
 - EverCircle keeps its data in the browser (or memory on native): not encrypted, not shared between tabs, and the fictional persona switch is not authentication. Its smart-home devices are simulated.
 - Browser checks run on Chrome against an export; not yet tested end to end on a phone, with VoiceOver/TalkBack or with OS text scaling.
 - Not yet tested end to end on a phone.

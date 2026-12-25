@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, View, findNodeHandle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { HELP_KINDS, pick, type ServiceFeedback, type ServiceKind } from '@kakehashi/shared';
+import { HELP_KINDS, pick, upcoming, type ServiceFeedback, type ServiceKind } from '@kakehashi/shared';
 import { AppText as Text, Button, Card, EmptyState, StatusBanner } from '../ui';
 import { useData } from '../data';
 import { useI18n, type Key } from '../i18n';
@@ -37,7 +37,7 @@ export default function HelpScreen({ visitorsOnly = false }: { visitorsOnly?: bo
   if (!data) return <HerPage>{null}</HerPage>;
   const { home } = data;
   const waiting = home.services.filter((s) => s.status === 'requested' || s.status === 'open');
-  const coming = home.services.filter((s) => s.status === 'booked').sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+  const coming = upcoming(home.services, 'booked');
   const toRate = home.services.filter((s) => s.status === 'done' && !s.feedback);
 
   const ask = async (when: 'soon' | 'next-visit') => {

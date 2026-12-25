@@ -3,7 +3,8 @@ import { AppText, Button, Card, LangToggle, Screen } from '../src/ui';
 import { ReadingSettings } from '../src/design-system/ReadingSettings';
 import { AppSettings } from '../src/design-system/AppSettings';
 import { router } from 'expo-router';
-import { useAuth, type Role } from '../src/auth';
+import { useAuth } from '../src/auth';
+import type { Role } from '../src/account';
 import { useI18n, type Key } from '../src/i18n';
 
 export default function SettingsPage() {
@@ -23,9 +24,10 @@ export default function SettingsPage() {
     <Card><AppText variant="section">{t('uxGeneral')}</AppText>
       <Button label={t('appSettingsTitle')} icon="settings" kind="secondary" onPress={() => setSettings('app')} />
     </Card>
-    {accountRole ? <Card>
+    {user ? <Card>
       <AppText variant="section">{t('authAccount')}</AppText>
-      <AppText variant="caption">{user?.email}</AppText>
+      <AppText variant="caption">{user.email}</AppText>
+      <Button label={t('chooseRole')} icon="users" kind="secondary" onPress={() => router.replace('/roles')} />
       <Button label={t('authLogout')} icon="log-out" kind="danger" onPress={() => { signOut(); router.replace('/roles'); }} />
     </Card> : null}
     <ReadingSettings visible={settings === 'reading'} onClose={() => setSettings(null)} />
