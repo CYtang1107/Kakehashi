@@ -61,3 +61,25 @@ export function responsiveText(variant: Variant, width: number, olderAdult: bool
       desktop.letterSpacing ?? 0, width),
   };
 }
+
+// How wide a letter is, in sizes of the text, in the wider fonts phones and laptops use. A Japanese one is a square.
+const letterWidth = (letter: string) => letter > '\u2E80' ? 1 : /[ijlI]/.test(letter) ? 0.28 : /[ftr]/.test(letter) ? 0.39
+  : /[mwMW]/.test(letter) ? 0.9 : /[A-Z]/.test(letter) ? 0.72 : 0.59;
+
+// The largest text at which the longest word still fits in this much room.
+export function wordSize(labels: string[], room: number) {
+  const width = (word: string) => [...word].reduce((sum, letter) => sum + letterWidth(letter), 0);
+  return room / Math.max(...labels.flatMap(label => label.split(' ')).map(width));
+}
+
+// The room for a word in one of the equal buttons of a phone's bottom menu, less the lines and spaces around it.
+export const wordRoom = (menuWidth: number, buttons: number, padding: number) => (menuWidth - 12 - 2 * (buttons - 1)) / buttons - 2 * padding - 2;
+
+// On a laptop the family's and the students' menu stands beside the page, once two columns still fit next to it.
+export const SIDE_MENU = 240;
+export const sideMenuFits = (width: number, scale: number) => width >= (SIDE_MENU + layout.wideMin) * scale;
+
+// How tall the house is drawn, given the room the window has left for it: all of it in view,
+// and from 420 on with the top of the next heading below it, so people see there is more.
+export const NEXT_HEADING = 68;
+export const stageHeight = (room: number) => Math.max(320, Math.min(640, Math.max(room - NEXT_HEADING, Math.min(room, 420))));

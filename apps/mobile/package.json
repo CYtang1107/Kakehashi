@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@expo-google-fonts/shippori-mincho": "^0.4.1",
-    "@expo-google-fonts/zen-kaku-gothic-new": "^0.4.2",
     "@expo/metro-runtime": "~57.0.16",
     "@expo/vector-icons": "^15.0.2",
     "@kakehashi/shared": "*",

@@ -35,7 +35,7 @@ This starts the API server on port 4100 and the Expo app on port 8081.
 - The maps need an internet connection.
 - An "error installing React Native DevTools" line at start-up is harmless; the app runs without the debugger.
 
-To start over with the example family: `npm run reset` (while the server runs).
+The example family's dates move along with today, so its next visit is always still to come. To start over with it: `npm run reset` (while the server runs).
 
 To check colour contrast after changing the theme: `npm run contrast -w apps/mobile` (every text and background pair must meet WCAG AA).
 
@@ -165,13 +165,13 @@ http.addHeader("X-Pendant-Key", DEVICE_KEY);
 ## Design
 
 - **Visit thread:** the family home opens on a year of visits drawn as knots on a white thread over indigo cloth (藍染): done, next, and months ahead.
-- Warm ivory backgrounds, sage surfaces, deep-green actions and charcoal text. Shared body text starts at 19 logical units; primary actions have a minimum height of 60. Zen Kaku Gothic New carries the interface and Shippori Mincho remains for stories.
+- Warm ivory backgrounds, sage surfaces, deep-green actions and charcoal text. Shared body text starts at 19 logical units; primary actions have a minimum height of 60. The device's own font carries the interface and Shippori Mincho remains for stories (on the web a small copy with the letters it needs, made by `apps/mobile/scripts/story-font.py`).
 - **Reading settings** in the toolbar offer Normal, Large and Extra Large text, stronger contrast and reduced motion across roles. Shared controls and the older-adult pilot adopt these preferences; inline screen styles are being migrated separately. Preferences persist on web and are session-only on native.
 - Long screens use **folds** with a stable labelled header, wrapping status and an announced expanded state.
 - [Design system](apps/mobile/DESIGN.md), [component reference](apps/mobile/app/design-system.tsx) (`/design-system`), and [Stage 1 verification](docs/evercircle-integration/progress.md) document the implemented foundations and remaining device checks.
-- **Night band:** every screen opens under a night-indigo band (夜) holding the title, with kinari text and persimmon (柿) accents; the bottom tab bars match. Pages sit on cool washi-grey paper below. Zen Kaku Gothic New for text, Shippori Mincho for titles and her words.
+- **Night band:** every screen opens under a night-indigo band (夜) holding the title, with kinari text and persimmon (柿) accents; the bottom tab bars match. Pages sit on cool washi-grey paper below.
 - **Decision colours keep their meaning everywhere:** moss = keep, plum = family, indigo = pass on, persimmon = recycle (in lists, the floor plan and the 3D house).
-- **Laptop layout:** at 900 px and wider every page fits the window without the page scrolling. It splits into two columns (for example the 3D house beside the item list, the story globe beside the posts); a column that holds more scrolls on its own and fades at the bottom while there is more. Phones keep one column that scrolls as usual. Her screen keeps its large text in both.
+- **Laptop layout:** from 1,240 px wide the family's and the students' menu stands beside the page instead of below it, and the picture of the house is always as tall as the window allows, so all of it is in view. From 1,000 px pages with a lot on them use two columns. Phones keep one column that scrolls as usual. Her screen keeps its large text in both.
 - **Accessibility:** every text and background pair meets WCAG AA (checked by `npm run contrast`), text is at least 12 px, and buttons and links are at least 44 px tall. The chosen language is remembered after a reload.
 - **Visit thread:** the family home shows a year of visits drawn as knots on a white thread over indigo cloth (藍染): done, next, and months ahead.
 - Long screens use **folds**: a section shows one line (title and status) until tapped.
@@ -230,7 +230,7 @@ The browser suites need a web export (`EXPO_PUBLIC_API_URL=same-origin EXPO_PUBL
 
 ## Known limits
 
-- A pilot prototype: no real sign-in (helpers pick who they are), and data is a JSON file.
+- A pilot prototype: the sign-in is only a demonstration (one login opens every part, and the browser remembers it until you log out), and data is a JSON file.
 - EverCircle keeps its data in the browser (or memory on native): not encrypted, not shared between tabs, and the fictional persona switch is not authentication. Its smart-home devices are simulated.
 - Browser checks run on Chrome against an export; not yet tested end to end on a phone, with VoiceOver/TalkBack or with OS text scaling.
 - Not yet tested end to end on a phone.

@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { freeSpot, insideRoom, newFall, slotPlace, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type ItemSize, type Piece, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
+import { addDays, freeSpot, householdDay, insideRoom, newFall, slotPlace, type Delivery, type Handover, type Home, type Item, type ItemIcon, type ItemPhoto, type ItemSize, type Piece, type Place, type Plan, type PublicStory, type TrackPoint } from '@kakehashi/shared';
 // Same folder as db.ts's UPLOAD_DIR (not imported, to avoid a circular import).
-const UPLOAD_DIR = path.resolve(__dirname, '..', 'data', 'uploads');
+const UPLOAD_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'uploads');
+import { moveDates, sinceStory } from './exampleDays';
 import { NEARBY } from './nearby';
 
 // Example family used for demos. Every person here is illustrative.
@@ -37,7 +38,15 @@ export const seedFurniture = (): Piece[] => [
   { id: 'bath-tub', roomId: 'bath', kind: 'tub', x: 275, y: 41, turn: 1 },
 ];
 
-export function seedHome(): Home {
+export function seedHome(day = householdDay()): Home {
+  const { outings, ...story } = storyHome(), home = moveDates(story, sinceStory(day));
+  // Her letter was posted 30 days ago. The day before that is always in a month that is over, and so is its thank-you.
+  const letters = home.letters.map((l) => { const month = addDays(l.mailedAt!, -1).slice(0, 7); return { ...l, id: `l-${month}`, month }; });
+  return { ...home, letters, outings };
+}
+
+// Dates here are the story's own (see exampleDays.ts). Nothing in it belongs to one season, so its words fit any day.
+function storyHome(): Home {
   return {
     id: HOME_ID,
     seniorName: 'Michiko Tanaka',
@@ -83,7 +92,7 @@ export function seedHome(): Home {
     payments: [],
     proceedsChoice: 'grandchild',
     letters: [
-      { id: 'l-2026-09', month: '2026-09', itemIds: ['cooker'], note: 'Thank you for the stories about your kitchen. The stairs are clear now, so please walk safely! See you in October.', noteJa: '台所の思い出話をありがとうございました。階段まわりがすっきりしたので、足元に気をつけてお過ごしください。10月にまたお会いしましょう。', status: 'mailed', mailedAt: '2026-09-14' },
+      { id: 'l-2026-09', month: '2026-09', itemIds: ['cooker'], note: 'Thank you for the stories about your kitchen. The stairs are clear now, so please walk safely! See you at the next visit.', noteJa: '台所の思い出話をありがとうございました。階段まわりがすっきりしたので、足元に気をつけてお過ごしください。次の訪問でまたお会いしましょう。', status: 'mailed', mailedAt: '2026-09-14' },
     ],
     safety: [
       { id: 'f1', roomId: 'bedroom', kind: 'handrail', amount: 1.8, status: 'agreed', x: 40, y: 200, note: 'Along the wall from the bed to the door; she holds the wall at night.', noteJa: 'ベッドから扉までの壁沿い。夜は壁を伝って歩いています。' },
@@ -121,10 +130,10 @@ export function seedHome(): Home {
         checks: { identity: '2026-10-05' }, jobs: 0 },
     ],
     services: [
-      { id: 's1', kind: 'garden', when: 'soon', by: 'her', note: 'Weeds by the veranda; the tomatoes need stakes.', noteJa: 'ベランダ脇の草取りと、トマトの支柱立て。', status: 'booked', createdAt: '2026-10-08', workerId: 'w-sato', date: '2026-10-15', hours: 2, priceJpy: 4000 },
+      { id: 's1', kind: 'garden', when: 'soon', by: 'her', note: 'Tidy the garden path; the flower pots are too heavy for her to move.', noteJa: '庭の小道の片付けと、重い植木鉢の移動。', status: 'booked', createdAt: '2026-10-08', workerId: 'w-sato', date: '2026-10-15', hours: 2, priceJpy: 4000 },
       { id: 's2', kind: 'builder', when: 'soon', by: 'student', fixId: 'f1', note: 'Handrail in the bedroom she agreed to.', noteJa: 'ご本人が同意した寝室の手すり。', status: 'requested', createdAt: '2026-10-10' },
       { id: 's4', kind: 'lifting', when: 'soon', by: 'her', note: 'Move the old wardrobe from the bedroom to the entrance for collection.', noteJa: '寝室の古い箪笥を、回収のため玄関まで運ぶ。', status: 'open', createdAt: '2026-10-09', postedAt: '2026-10-10', date: '2026-10-18', hours: 2, priceJpy: 6000 },
-      { id: 's3', kind: 'cleaning', when: 'soon', by: 'her', note: 'Kitchen and bathroom before the autumn.', noteJa: '秋の前に台所とお風呂の掃除。', status: 'done', createdAt: '2026-09-14', workerId: 'w-kobayashi', date: '2026-09-20', hours: 2, priceJpy: 6000, feedback: 'good' },
+      { id: 's3', kind: 'cleaning', when: 'soon', by: 'her', note: 'Kitchen and bathroom, the corners she cannot reach.', noteJa: '台所とお風呂。手の届かない所の掃除。', status: 'done', createdAt: '2026-09-14', workerId: 'w-kobayashi', date: '2026-09-20', hours: 2, priceJpy: 6000, feedback: 'good' },
     ],
     future: {
       wish: 'young-family',
@@ -147,10 +156,10 @@ export function seedHome(): Home {
       { id: 'n1', date: '2026-10-10', by: 'Yui', kind: 'likes', text: 'Hojicha first, always. She opens up when we ask about Osaka in the 1960s.', textJa: 'まずはほうじ茶から。1960年代の大阪の話を聞くと、たくさん話してくださいます。' },
       { id: 'n2', date: '2026-10-10', by: 'Arif', kind: 'avoid', text: 'Do not open the kimono drawer unless she offers. It belonged to her mother.', textJa: '着物の引き出しは、ご本人が勧めない限り開けないこと。お母さまの物です。' },
       { id: 'n3', date: '2026-09-12', by: 'Yui', kind: 'tip', text: 'She tires after about an hour. Take a tea break, then decide whether to continue.', textJa: '1時間ほどで疲れが出ます。お茶休憩をはさみ、続けるかどうかはご本人と決めましょう。' },
-      { id: 'n4', date: '2026-08-15', by: 'Arif', kind: 'likes', text: 'Loves her tomato plants on the veranda. Ask how they are doing.', textJa: 'ベランダのトマトが自慢です。様子を聞いてみてください。' },
+      { id: 'n4', date: '2026-08-15', by: 'Arif', kind: 'likes', text: 'Loves her plants on the veranda. Ask how they are doing.', textJa: 'ベランダの植木が自慢です。様子を聞いてみてください。' },
     ],
     calls: [
-      { id: 'c1', date: '2026-08-29', by: 'Yui', status: 'done', minutes: 15, mood: 'good', note: 'Talked about her tomatoes. She asked if we could look at the photo albums again next time.', noteJa: 'トマトの話をしました。次回またアルバムを一緒に見たいそうです。' },
+      { id: 'c1', date: '2026-08-29', by: 'Yui', status: 'done', minutes: 15, mood: 'good', note: 'Talked about her plants. She asked if we could look at the photo albums again next time.', noteJa: '植木の話をしました。次回またアルバムを一緒に見たいそうです。' },
       { id: 'c2', date: '2026-09-26', by: 'Yui', status: 'done', minutes: 12, mood: 'okay', note: 'A little tired after a cold, now better. Happy that the rice cooker went to a student.', noteJa: '風邪で少し疲れ気味でしたが、もう元気。炊飯器が学生さんの役に立って嬉しいそうです。' },
       { id: 'c3', date: '2026-10-17', by: 'Yui', status: 'planned' },
     ],
@@ -215,8 +224,8 @@ export function stagePoint(stage: Handover['stage'], owner: TrackPoint = TRACK.o
   return stage === 'repair' ? TRACK.repair : stage === 'recycler' ? TRACK.recycler : stage === 'delivered' ? owner : TRACK.home;
 }
 
-export function seedItems(): Item[] {
-  return withTracks([
+export function seedItems(day = householdDay()): Item[] {
+  return moveDates(withTracks([
     { id: 'sewing', share: { at: '2026-10-10', name: 'first', audio: false, photos: true }, hearts: 128, comments: [
       { id: 'cm1', from: 'Aiko, Sendai', message: 'My mother sewed my school uniform on one just like this. Thank you for the story.', at: '2026-10-11T09:20:00Z', status: 'shown' },
       { id: 'cm2', from: 'Ken', message: 'Lovely. Is the pattern book still around? I would love to see it.', at: '2026-10-12T18:05:00Z', status: 'pending' },
@@ -228,7 +237,7 @@ export function seedItems(): Item[] {
       journey: [
         { at: at('2026-10-10'), stage: 'home', by: 'Michiko Tanaka', note: 'In the family since 1972' },
         { at: at('2026-10-10'), stage: 'sorted', by: 'Yui and Arif', note: 'Michiko chose to pass it on' },
-        { at: at('2026-10-16'), stage: 'repair', by: 'Partner repair shop', note: 'Serviced and tested' },
+        { at: at('2026-10-13'), stage: 'repair', by: 'Partner repair shop', note: 'Serviced and tested' },
       ], thanks: [] },
     { id: 'desk', share: { at: '2026-10-10', name: 'anonymous', audio: false }, hearts: 46, comments: [
       { id: 'cm3', from: '', message: 'My father wrote to us the same way from Nagoya. Thank you for sharing this.', at: '2026-10-11T12:40:00Z', status: 'shown' },
@@ -266,9 +275,9 @@ export function seedItems(): Item[] {
       journey: [
         { at: at('2026-09-12'), stage: 'home', by: 'Michiko Tanaka' },
         { at: at('2026-09-12'), stage: 'sorted', by: 'Yui and Arif', note: 'Michiko chose to pass it on' },
-        { at: at('2026-09-20'), stage: 'delivered', by: 'Yui', note: 'Delivered to a first-year student' },
-      ], thanks: [{ from: 'Ravi', message: 'Thank you, I cooked rice for my whole floor on the first night!', at: at('2026-09-21') }] },
-  ]);
+        { at: at('2026-09-12'), stage: 'delivered', by: 'Yui', note: 'Delivered to a first-year student' },
+      ], thanks: [{ from: 'Ravi', message: 'Thank you, I cooked rice for my whole floor on the first night!', at: at('2026-09-13') }] },
+  ]), sinceStory(day));
 }
 
 // Each journey step gets its place; the desk is on its way to its new owner with Arif (simulated for the demo).
@@ -339,10 +348,10 @@ function herPlaces(): Place[] {
 
 // Invented example stories from other towns, so the demo story globe shows how it fills up.
 // They are labelled "Example" in the app and take no messages.
-export function exampleStories(): PublicStory[] {
+export function exampleStories(day = householdDay()): PublicStory[] {
   const ex = (id: string, o: Omit<PublicStory, 'id' | 'photos' | 'example' | 'comments' | 'audioUrl'> & { comments?: PublicStory['comments'] }): PublicStory =>
     ({ id: `ex-${id}`, photos: [], comments: [], example: true, ...o });
-  return [
+  return moveDates([
     ex('kotatsu', { name: 'Kotatsu table', nameJa: 'こたつ', year: '1985', glyph: '炬', lat: 39.7, lng: 140.1, hearts: 73, sharedAt: '2026-10-08',
       teller: 'Someone in Akita', tellerJa: '秋田の方',
       story: 'Every winter all four of us did homework under it and peeled mikan until our fingers were orange.',
@@ -374,5 +383,5 @@ export function exampleStories(): PublicStory[] {
       story: 'Every grandchild got a scarf from this basket before their first snow.',
       storyJa: '孫たちはみんな、初雪の前にこのかごから編んだマフラーをもらいました。',
       journey: [{ stage: 'home', at: '2026-09-05' }, { stage: 'sorted', at: '2026-09-05' }, { stage: 'delivered', at: '2026-09-21' }] }),
-  ];
+  ], sinceStory(day));
 }

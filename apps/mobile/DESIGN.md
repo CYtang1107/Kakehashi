@@ -55,7 +55,7 @@ Pastels carry dark text rather than white labels. Selected navigation uses darke
 
 ## Typography
 
-The system font uses the platform's native face through React Native's `System` family. `AppText` also maps legacy Zen Kaku UI styles to the system face, preserving their weight. Mincho remains the story/display accent; raw native text and the retained scene artwork may still use their existing faces.
+The system font uses the platform's native face through React Native's `System` family. The names in `fonts.regular`, `medium` and `bold` only carry a weight: `AppText` draws them in the system face. Mincho remains the story/display accent; the web uses a small copy with only the letters the app needs (`scripts/story-font.py`), phones the full font.
 
 | Variant | Size / line height | Weight | Tracking |
 | --- | --- | --- | --- |

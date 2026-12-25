@@ -674,5 +674,6 @@ export interface ItemIcon {
   fromId: string; // the photo it was made from ('main' = the photo the item was logged with)
 }
 
+export * from './days';
 export * from './fallAlert';
 export * from './furniture';

@@ -1,4 +1,4 @@
-import { JMA_CODES, type Home, type WeatherAlert, type WeatherStatus } from '@kakehashi/shared';
+import { JMA_CODES, householdDay, type Home, type WeatherAlert, type WeatherStatus } from '@kakehashi/shared';
 
 // Live weather warnings from the Japan Meteorological Agency (気象庁). Since the 2026 warning revision the feed lives at
 // /bosai/warning/data/r8/{office}.json: a list of reports (not in date order), each with per-area warning kinds.
@@ -48,13 +48,10 @@ export function toAlert(code: string): WeatherAlert {
   };
 }
 
-// Today's date in Japan, used to match a check-in to the day of the warning.
-export const jstDate = (d = new Date()) => new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 10);
-
 export async function weatherFor(home: Home): Promise<WeatherStatus> {
   const w = home.weather;
   const base = { area: w.areaName, areaJa: w.areaNameJa, checkedAt: new Date().toISOString() };
-  const today = w.checks.find((c) => c.date === jstDate());
+  const today = w.checks.find((c) => c.date === householdDay());
   if (w.demo) {
     const alerts = [toAlert(w.demo)];
     return { ...base, source: 'demo', alerts, callNeeded: alerts.some((a) => a.callHer), today };

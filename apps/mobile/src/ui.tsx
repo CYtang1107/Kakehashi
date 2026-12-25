@@ -1,10 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import type { Decision } from '@kakehashi/shared';
-import { colors, getDecisionColors, fonts, type, control, layout, radii, spacing } from './theme';
+import { colors, getDecisionColors, fonts, systemFont, type, control, layout, radii, spacing } from './theme';
 import { useI18n } from './i18n';
 import { useData } from './data';
 import { AppText } from './design-system/AppText';
@@ -13,7 +13,7 @@ import { Card } from './design-system/Cards';
 import { StatusBanner, ToastFeedback } from './design-system/Feedback';
 import { ConfirmationDialog } from './design-system/ConfirmationDialog';
 import { useAccessibilityPreferences } from './design-system/preferences';
-import { AppBottomBar, GlobalBottomBar } from './design-system/AppBottomBar';
+import { AppBottomBar, BesideMenu, GlobalBottomBar } from './design-system/AppBottomBar';
 import { Brand } from './design-system/Brand';
 import { useResponsiveLayout } from './design-system/useResponsiveLayout';
 import { CareLoadingScreen } from './design-system/CareLoadingScreen';
@@ -41,12 +41,13 @@ export function TopBar({ back, roleSwitch }: { back?: boolean; roleSwitch?: bool
   const path = usePathname();
   const desktop = width >= 1000 * scale;
   const { gutter, toolbarPadding } = useResponsiveLayout();
+  const beside = useContext(BesideMenu);
+  if (beside && !back) return null;
   return <View testID="app-toolbar" style={{ paddingTop: top + toolbarPadding, paddingLeft: Math.max(gutter, insets.left), paddingRight: Math.max(gutter, insets.right), paddingBottom: toolbarPadding,
     backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.separator }}>
     <View style={{ width: '100%', maxWidth: layout.wideWidth - layout.margin * 2, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md }}>
-      <Brand />
-      <View style={{ flex: 1 }} />
-      {desktop && roleSwitch !== false ? <View role="navigation" accessibilityLabel={t('hNavigation')} style={{ flexDirection: 'row', gap: spacing.sm }}>
+      {beside ? null : <><Brand /><View style={{ flex: 1 }} /></>}
+      {desktop && !beside && roleSwitch !== false ? <View role="navigation" accessibilityLabel={t('hNavigation')} style={{ flexDirection: 'row', gap: spacing.sm }}>
         {([
           ['/', t('hHome'), 'home'], ['/roles', t('chooseRole'), 'users'], ['/settings', t('hSettings'), 'settings'],
         ] as const).map(([href, label, icon]) => {
@@ -62,19 +63,20 @@ export function TopBar({ back, roleSwitch }: { back?: boolean; roleSwitch?: bool
   </View>;
 }
 
-export type ScreenHeader = { eyebrow?: string; title: string; sub?: string; leading?: React.ReactNode; large?: boolean };
+export type ScreenHeader = { eyebrow?: string; title: string; sub?: string; leading?: React.ReactNode; trailing?: React.ReactNode; large?: boolean };
 
 // Laptop layouts start at this width; below it everything is one column.
 export const WIDE_MIN = layout.wideMin;
-export function useWide() {
+// always: also in a low window, for a page that is one large picture.
+export function useWide(always?: boolean) {
   const { width, height, fontScale } = useWindowDimensions();
   const { scale } = useAccessibilityPreferences();
-  return width >= WIDE_MIN * scale && height >= 700 * scale && fontScale <= 1.2;
+  return width >= WIDE_MIN * scale && (always || height >= 700 * scale) && fontScale <= 1.2;
 }
 
 // fit: on a laptop, the page fills the window and never scrolls; long panels scroll inside (Columns fill).
 export function Screen({ children, back, roleSwitch = true, header, wide, fit, requiresHome = true, bottomNav, globalNav }: {
-  children: React.ReactNode; back?: boolean; roleSwitch?: boolean; header?: ScreenHeader; wide?: boolean; fit?: boolean; requiresHome?: boolean;
+  children: React.ReactNode; back?: boolean; roleSwitch?: boolean; header?: ScreenHeader; wide?: boolean | 'always'; fit?: boolean; requiresHome?: boolean;
   bottomNav?: { id: string; label: string; icon: keyof typeof Feather.glyphMap; active?: boolean; onPress: () => void }[];
   globalNav?: 'home' | 'stories' | 'roles' | 'settings';
 }) {
@@ -84,7 +86,7 @@ export function Screen({ children, back, roleSwitch = true, header, wide, fit, r
   const insets = useSafeAreaInsets();
   const { bottom } = insets;
   const { gutter, pageBottom, sectionGap } = useResponsiveLayout();
-  const isWide = useWide();
+  const isWide = useWide(wide === 'always');
   const maxWidth = wide && isWide ? layout.wideWidth : layout.compactWidth;
   const body = requiresHome && error ? <StatusBanner title={t('dsConnectionTitle')} message={t('dsConnectionBody')}
     tone="error" action={{ label: t('retry'), onPress: refresh }} />
@@ -111,7 +113,7 @@ export function NightBand({ header, maxWidth }: { header: ScreenHeader; maxWidth
   const { palette: colors } = useAccessibilityPreferences();
   const { compact, gutter, pageTop } = useResponsiveLayout();
   const insets = useSafeAreaInsets();
-  const { eyebrow, title, sub, leading } = header;
+  const { eyebrow, title, sub, leading, trailing } = header;
   return <View style={{ paddingTop: pageTop, paddingBottom: spacing.sm }}>
     <View style={{ maxWidth, paddingLeft: Math.max(gutter, insets.left), paddingRight: Math.max(gutter, insets.right), width: '100%', alignSelf: 'center', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.lg }}>
       {leading}
@@ -120,6 +122,7 @@ export function NightBand({ header, maxWidth }: { header: ScreenHeader; maxWidth
         <AppText variant="title">{title}</AppText>
         {sub ? <AppText variant="caption">{sub}</AppText> : null}
       </View>
+      {trailing}
     </View>
   </View>;
 }
@@ -257,7 +260,7 @@ export function Avatar({ initial, tone }: { initial: string; tone: 'plum' | 'mos
   const bg = tone === 'plum' ? colors.plumTint : colors.mossTint;
   return (
     <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontFamily: fonts.bold, color: fg }}>{initial}</Text>
+      <Text style={{ fontFamily: systemFont, fontWeight: '700', color: fg }}>{initial}</Text>
     </View>
   );
 }

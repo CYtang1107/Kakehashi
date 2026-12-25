@@ -7,7 +7,8 @@ import { useData } from './data';
 import { AppText as Text } from './design-system/AppText';
 import { IconButton } from './design-system/Controls';
 import { useAccessibilityPreferences } from './design-system/preferences';
-import { Home3D, START_YAW } from './Home3D';
+import { Home3D } from './Home3D';
+import { START_YAW } from './houseView';
 import { useI18n, type Key } from './i18n';
 import { useKept } from './kept';
 import { Chips } from './PlaceItem';
@@ -40,7 +41,7 @@ export function ArrangeFurniture({ home, items, first, lead, back, onDone }: { h
   const { setFurniture } = useData();
   const { t, lang } = useI18n();
   const { pieceName } = useKept();
-  const wide = useWide();
+  const wide = useWide(true);
   const pieces = home.furniture ?? [];
   const [id, setId] = useState(first), [yaw, setYaw] = useState(START_YAW);
   const [menu, setMenu] = useState<'add' | 'name' | 'remove' | null>(null);
@@ -143,7 +144,7 @@ export function ArrangeFurniture({ home, items, first, lead, back, onDone }: { h
   </>;
 
   return (
-    <Screen back={back} wide fit header={wide ? undefined : { eyebrow: t('tabHouse'), title: t('frTitle'), sub: lead }}>
+    <Screen back={back} wide="always" fit header={wide ? undefined : { eyebrow: t('tabHouse'), title: t('frTitle'), sub: lead }}>
       {wide ? (
         <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: 16 }}>
           <View style={{ flex: 1, minWidth: 0 }}>{house}</View>

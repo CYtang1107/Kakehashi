@@ -3,7 +3,7 @@ import { AppText as Text } from '../../src/design-system/AppText';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { pick } from '@kakehashi/shared';
+import { pick, upcoming } from '@kakehashi/shared';
 import { Button, Card, Columns, Fold, Screen, formatDate, TaskWorkspace } from '../../src/ui';
 import { useData } from '../../src/data';
 import { ActivitiesCard, StudentsCard } from '../../src/Community';
@@ -13,6 +13,7 @@ import { WeatherBanner } from '../../src/Weather';
 import { FamilyFallLine } from '../../src/FallAlert';
 import { VisitThread } from '../../src/VisitThread';
 import { useI18n } from '../../src/i18n';
+import { greetingFor } from '../../src/greeting';
 import { fonts, type } from '../../src/theme';
 
 export default function FamilyHome() {
@@ -20,10 +21,10 @@ export default function FamilyHome() {
   const { data } = useData();
   const { t, lang } = useI18n();
   return (
-    <Screen wide header={data ? { eyebrow: t('mothersHome', { town: pick(lang, data.home.town, data.home.townJa) }), title: t('greeting', { name: pick(lang, data.home.childName, data.home.childNameJa) }) } : undefined}>
+    <Screen wide header={data ? { eyebrow: t('mothersHome', { town: pick(lang, data.home.town, data.home.townJa) }), title: t(greetingFor(new Date().getHours()), { name: pick(lang, data.home.childName, data.home.childNameJa) }) } : undefined}>
       {data ? (() => {
         const { home, items } = data;
-        const next = [...home.visits].filter(v => v.status === 'planned').sort((a,b) => a.date.localeCompare(b.date))[0];
+        const next = upcoming(home.visits, 'planned')[0];
         const room = home.rooms.find((r) => r.id === next?.roomId);
         const stories = items.filter((i) => i.story || i.audioUrl).length;
         const safer = home.rooms.filter((r) => r.status === 'sorted').length;

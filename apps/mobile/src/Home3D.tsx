@@ -8,10 +8,11 @@ import { AppText as Text } from './design-system/AppText';
 import { IconButton } from './design-system/Controls';
 import { drawPiece } from './furniture';
 import { badge, bodyMaterial, floorTexture, itemMaterial, loadPicture, roundedSlab } from './houseArt';
+import { AIM, FOV, GARDEN, START_YAW, TOWARD_EYE, standBack } from './houseView';
 import { useI18n } from './i18n';
 import { giveBody, loadOutline, type Outline } from './itemShape';
 import { pictureFor, type Picture } from './pictures';
-import { colors, decisionColor, fonts } from './theme';
+import { colors, decisionColor, fonts, houseLabel } from './theme';
 
 // A cartoon model of the home, built from the floor-plan numbers (40 grid units = 1 block, about a metre). Drag to turn it,
 // pinch, scroll or use the buttons to zoom, tap a room's name to look inside, tap an item to choose it.
@@ -315,7 +316,6 @@ const NightLight = ({ fix }: { fix: SafetyFix }) => (
 
 // ---------- Looking around ----------
 interface Look { yaw: number; zoom: number; x: number; z: number }
-export const START_YAW = -0.62;
 const WHOLE: Look = { yaw: START_YAW, zoom: 1, x: 0, z: 0 };
 interface Tag { id: string; text: string; count?: number; x: number; z: number; h: number; w: number; d: number; kind: 'room' | 'item'; pos: Animated.ValueXY; onPress?: () => void }
 
@@ -330,13 +330,12 @@ function Eye({ goal, now, tags, still }: { goal: React.MutableRefObject<Look>; n
       const gap = b[key] - a[key];
       if (Math.abs(gap) < 0.0008) a[key] = b[key]; else { a[key] += gap * k; moving = true; }
     }
-    const cam = camera as THREE.PerspectiveCamera, up = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), side = up * (size.width / size.height);
+    const cam = camera as THREE.PerspectiveCamera;
     // Far enough back that the whole house fits, however it is turned and whatever the screen's shape.
-    const back = Math.max(5.05 / side, 4.02 / up) / a.zoom, c = Math.cos(a.yaw), s = Math.sin(a.yaw);
-    const tx = a.x * c + a.z * s, tz = -a.x * s + a.z * c + 0.24 * Math.max(0, (1.3 - a.zoom) / 0.3); // a little lower for the whole house, which has its tall shelf at the back
+    const back = standBack(size.width / size.height) / a.zoom, c = Math.cos(a.yaw), s = Math.sin(a.yaw);
+    const tx = a.x * c + a.z * s, tz = -a.x * s + a.z * c + AIM * Math.max(0, (1.3 - a.zoom) / 0.3);
     // The house stays put and the camera walks round it: the same view as turning the house.
-    const dir = new THREE.Vector3(0, 0.717, 0.697);
-    cam.position.set(tx, 0, tz).addScaledVector(dir, back);
+    cam.position.set(tx, 0, tz).addScaledVector(new THREE.Vector3(...TOWARD_EYE), back);
     const spin = new THREE.Matrix4().makeRotationY(-a.yaw);
     cam.position.applyMatrix4(spin);
     cam.up.set(0, 1, 0);
@@ -530,7 +529,7 @@ export function Home3D({ rooms, furniture: pieces = [], items: things, selected,
   const ev = useMemo(() => eveningState(fixes, evening), [fixes, evening]);
   const riskIds = new Set(ev.risks.map((f) => f.id));
   const markers = mood === 'night' ? ev.risks : mood === 'day' && colorBy === 'fixes' ? fixes.filter((f) => f.status !== 'not-now') : [];
-  const garden = useMemo(() => roundedSlab(9.2, 7.2, 0.8, 0.22), []);
+  const garden = useMemo(() => roundedSlab(GARDEN.w, GARDEN.d, GARDEN.round, 0.22), []);
   const sky = mood === 'memory' ? memoryColors.sky : mood === 'night' ? '#141A2B' : '#DCEBF0';
   const [x0, x1, z0, z1] = [toX(Math.min(...rooms.map((r) => r.x))), toX(Math.max(...rooms.map((r) => r.x + r.w))), toZ(Math.min(...rooms.map((r) => r.y))), toZ(Math.max(...rooms.map((r) => r.y + r.h)))];
   const asideFor = (p: Piece) => (near && roomNow && !(arranging && p.id === piece) ? { piece: p, room: roomNow } : undefined);
@@ -542,7 +541,7 @@ export function Home3D({ rooms, furniture: pieces = [], items: things, selected,
       {/* Rebuilt when the lighting changes: three.js keeps stale shaders when lights are removed. */}
       <Canvas key={mood} flat frameloop="demand" shadows={Platform.OS === 'web'} dpr={Platform.OS === 'web' ? Math.min(2, window.devicePixelRatio || 1) : undefined}
         style={Platform.OS === 'web' ? { touchAction: 'pan-y' } : undefined}
-        camera={{ position: [0, 14.6, 14.2], fov: 26 }} gl={{ preserveDrawingBuffer: true, antialias: true }}
+        camera={{ position: [0, 14.6, 14.2], fov: FOV }} gl={{ preserveDrawingBuffer: true, antialias: true }}
         onPointerMissed={() => { if (!placing && !memory) onClear?.(); }}
         onCreated={({ gl }) => { if (Platform.OS === 'web' && gl.domElement) { canvas.current = gl.domElement; gl.domElement.style.touchAction = dragging ? 'none' : 'pan-y'; } }}>
         <color attach="background" args={[sky]} />
@@ -598,7 +597,7 @@ export function Home3D({ rooms, furniture: pieces = [], items: things, selected,
             <Pressable accessibilityRole="button" accessibilityLabel={tag.kind === 'room' ? `${t('hoLookIn', { room: tag.text })}${tag.count ? `, ${t('icShow', { n: tag.count })}` : ''}` : tag.text} disabled={!tag.onPress} onPress={tag.onPress} hitSlop={8}
               style={{ transform: [{ translateX: '-50%' as unknown as number }, { translateY: '-50%' as unknown as number }], justifyContent: 'center' }}>
               <View style={{ borderRadius: 99, paddingLeft: 10, paddingRight: tag.count ? 3 : 10, paddingVertical: 2, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: tag.kind === 'room' ? 'rgba(255,255,255,0.92)' : 'rgba(32,41,35,0.8)' }}>
-                <Text numberOfLines={1} style={{ fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: tag.kind === 'room' ? '#202923' : '#FFFFFF' }}>{tag.text}</Text>
+                <Text numberOfLines={1} style={{ fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: tag.kind === 'room' ? houseLabel.ink : '#FFFFFF' }}>{tag.text}</Text>
                 {tag.count ? <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ai }}><Text style={{ fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, color: '#FFFFFF' }}>{tag.count}</Text></View> : null}
               </View>
             </Pressable>
@@ -607,7 +606,7 @@ export function Home3D({ rooms, furniture: pieces = [], items: things, selected,
       </View>
       {near && room ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 10, top: 14, borderRadius: 99, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: 'rgba(255,255,255,0.94)' }}>
-          <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.bold, fontSize: 17, lineHeight: 24, color: '#202923' }}>{roomName}</Text>
+          <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.bold, fontSize: 17, lineHeight: 24, color: houseLabel.ink }}>{roomName}</Text>
         </View>
       ) : null}
       <View pointerEvents="box-none" style={{ position: 'absolute', right: 8, top: 8, gap: 6, flexDirection: 'row' }}>

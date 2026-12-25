@@ -4,8 +4,9 @@ import { pick } from '@kakehashi/shared';
 import { formatDate } from '../ui';
 import { workerName } from '../Services';
 
-// A projection of HomeBundle, never another appointment store. Dates use the household's zone.
-export const householdDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export { householdDay } from '@kakehashi/shared';
+
+// A projection of HomeBundle, never another appointment store.
 export const planDate = (date: string, lang: Lang) => `${formatDate(date.slice(0, 10), lang)}${date.length > 10 ? ` · ${date.slice(11, 16)}` : ''}`;
 export function plans(home: Home, lang: Lang, t: (key: Key, args?: Record<string, string | number>) => string) {
   return [

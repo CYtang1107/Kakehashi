@@ -4,11 +4,12 @@ import { Platform } from 'react-native';
 import Svg, { G, Image as SvgImage, Line, Rect, Circle, Polygon, Text as SvgText } from 'react-native-svg';
 import { areaOf, hasLeft, type Item, type Piece, type Room, type SafetyFix } from '@kakehashi/shared';
 import { getFixColors } from './SaferHome';
-import { fonts, getDecisionColors, getRoomColors } from './theme';
+import { getDecisionColors, getRoomColors } from './theme';
 import { pictureFor } from './pictures';
 import { useI18n } from './i18n';
 
 const WALL = '#AD7C52'; // the same brown as the wall tops of the 3D house
+const LETTERS = Platform.OS === 'web' ? 'system-ui, sans-serif' : undefined; // a drawing does not know the app's own 'System'
 const R = { small: 8.5, medium: 10, large: 12 } as const;
 
 // Things kept close together (a drawer under a clock, say) are moved a little apart, so each can be seen and tapped.
@@ -54,7 +55,7 @@ export function FloorPlan({ rooms, furniture = [], items, selected, onSelect, fi
       {furniture.map((p) => { const a = areaOf(p); return <Rect key={p.id} x={a.x} y={a.y} width={a.w} height={a.h} rx={2.5} fill={WALL} fillOpacity={0.22} stroke={WALL} strokeOpacity={0.6} strokeWidth={1} />; })}
       {/* Names go in the near corner: furniture stands along the back walls */}
       {rooms.map((r) => (
-        <SvgText key={`l-${r.id}`} x={r.x + r.w - 7} y={r.y + r.h - 7} textAnchor="end" fontSize={10.5} fontFamily={fonts.bold} fill={colors.inkSoft}>{lang === 'ja' ? r.nameJa : r.name}</SvgText>
+        <SvgText key={`l-${r.id}`} x={r.x + r.w - 7} y={r.y + r.h - 7} textAnchor="end" fontSize={10.5} fontFamily={LETTERS} fontWeight="700" fill={colors.inkSoft}>{lang === 'ja' ? r.nameJa : r.name}</SvgText>
       ))}
       {/* Safer home plan: a small diamond per fix, coloured by her decision */}
       {fixes.filter((f) => f.status !== 'not-now').map((f) => (

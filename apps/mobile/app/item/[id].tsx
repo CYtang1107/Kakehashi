@@ -7,7 +7,7 @@ import { useStoryDraft } from '../../src/useStoryDraft';
 import { Pressable, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { CHOICES, WISHES, hasLeft, pick, type Decision, type HandoverStage, type Item, type WishKind } from '@kakehashi/shared';
+import { CHOICES, WISHES, hasLeft, householdDay, pick, type Decision, type HandoverStage, type Item, type WishKind } from '@kakehashi/shared';
 import { StatusBanner, Button, Card, Columns, ConfirmationDialog, DecisionChip, Field, Fold, Screen, formatDate } from '../../src/ui';
 import { StoryPlayer, StoryRecorder } from '../../src/Audio';
 import { ItemPicture } from '../../src/ItemPicture';
@@ -24,7 +24,6 @@ import { api, fileUrl } from '../../src/api';
 import { getDecisionColors, fonts, type } from '../../src/theme';
 
 const wishKey = (k: WishKind) => `wish_${k.replace(/-/g, '_')}` as Key;
-const today = () => new Date().toISOString().slice(0, 10);
 
 export default function ItemScreen({ olderAdult = false }: { olderAdult?: boolean }) {
   return olderAdult ? <ItemDetail /> : <LegacyItemScreen />;
@@ -63,7 +62,7 @@ function LegacyItemScreen() {
   if (!item) return <Screen back><Text>{t('rNoItem')}</Text></Screen>;
   const room = data.home.rooms.find((r) => r.id === item.roomId);
   const name = lang === 'ja' && item.nameJa ? item.nameJa : item.name;
-  const held = Boolean(item.holdUntil && today() < item.holdUntil);
+  const held = Boolean(item.holdUntil && householdDay() < item.holdUntil);
   const nextStage: HandoverStage = item.decision === 'recycle' ? (item.journey.some((j) => j.stage === 'collected') ? 'recycler' : 'collected') : item.journey.some((j) => j.stage === 'repair') ? 'delivered' : 'repair';
 
   const header = {
